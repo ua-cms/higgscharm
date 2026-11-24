@@ -280,10 +280,10 @@ def eval_jer_sf(cset, jrname, j, jersyst="nom"):
     (JRV2 for 2022, JRV3 for 2023, 2025) have no such input and a separate
     SFUncertainty. Passing jersyst to the new format through get_corr_inputs is
     silently ignored, i.e. JER up = down = nominal.
-    The SFUncertainty is ABSOLUTE: checked 2026-11-01 against the old-format
-    JRV1 files (same nominal SF), its 10/50/90% quantiles equal those of the old
-    (up - nom) exactly, so up/down = SF +/- unc. SF * (1 +/- unc) (JME changes.md,
-    coffea-2026 jec.py) would inflate the variation by the SF (~15-25%).
+    JME recommendation (CMS Talk 146388, 2026-06; cms-jerc.web.cern.ch/JER/#smearing-procedures):
+    the SFUncertainty is relative, like JES, so up/down = SF * (1 +/- unc).
+    Note (2026-11-24): for the converted 2022/23 tags the stored values equal the old JRV1 (up - nom),
+    i.e. look absolute, so this enlarges the old 2022/23 variations by the SF; to be confirmed with JME.
     """
     jer_sf = cset[f"{jrname}_ScaleFactor_AK4PFPuppi"]
     if any(i.name == "systematic" for i in jer_sf.inputs):
@@ -293,7 +293,7 @@ def eval_jer_sf(cset, jrname, j, jersyst="nom"):
         return sf_nom
     jer_unc = cset[f"{jrname}_SFUncertainty_AK4PFPuppi"]
     sf_unc = jer_unc.evaluate(*get_corr_inputs(j, jer_unc))
-    return sf_nom + sf_unc if jersyst == "up" else sf_nom - sf_unc
+    return sf_nom * (1 + sf_unc) if jersyst == "up" else sf_nom * (1 - sf_unc)
 
 
 def get_jec_data_tag(params, dataset, year):
