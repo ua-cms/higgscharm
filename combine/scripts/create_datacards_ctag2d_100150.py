@@ -370,11 +370,12 @@ USABLE_SYST = {
 if ZZ_KFACTOR_WEIGHTS:
     USABLE_SYST["ggZZ"] |= {k for k in SYSTEMATICS if k.startswith("kfactor_ggZZ_")}
 # 2026-11-09: qq->ZZ k-factor uncertainties of the CJLST Run-3 tables (analysis/corrections/zz_kfactor.py since
-# 11-09: kfactor_qqZZ_EW/_smoothing/_As = 1 +- relative value, kfactor_qqZZ_QCD = QCD_up|dn / nominal), qqZZ only.
+# 11-09: kfactor_qqZZ_EW/_smoothing/_As = 1 +- relative value, kfactor_qqZZ_QCD = QCD_up|dn, multiplicative factors since 2026-11-24), qqZZ only.
 # Opt in with HCZZ_RUN3_KFACTORS=1 (productions made with the 11-09 zz_kfactor.py; older ones have no such columns).
 # In 105-160: EW = 0 (EW factor 1 below 2 mZ), smoothing 0.3-0.6%, alpha_S 1.7%. kfactor_qqZZ_QCD is NOT included by
-# default (HCZZ_QQZZ_KFAC_QCD=1 adds it): both QCD_up and QCD_dn lie BELOW the nominal (0.97 / 0.94 in 105-160), it
-# overlaps QCDscale_qqZZ (4%) + scalevar_muR/muF_qqZZ, and HIG-24-013 uses only the EW one.
+# default (HCZZ_QQZZ_KFAC_QCD=1 adds it): it overlaps QCDscale_qqZZ (4%) + scalevar_muR/muF_qqZZ, and HIG-24-013 uses only
+# the EW one. (Before 2026-11-24 zz_kfactor.py divided QCD_up/dn by the nominal, so both lay below it, 0.97 / 0.94; the
+# table values are already multiplicative factors, ~+-1.5% in 105-160, as CJLST and coffea-2026 kfactors.py use them.)
 RUN3_KFACTORS = os.environ.get("HCZZ_RUN3_KFACTORS") == "1"
 QQZZ_KFACTOR_SYST = []
 if RUN3_KFACTORS:

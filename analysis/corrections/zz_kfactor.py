@@ -12,8 +12,9 @@ Interpolation is linear with linear extrapolation, as scipy make_interp_spline(k
       (HCZZ_ZZ_KFACTOR_WEIGHTS=1) drops its flat 2.27 and uses these shapes.
   qq->ZZ (POWHEG NLO, ZZto4L): k (NNLO QCD x NLO EW / NLO, CJLST APPLY_K_NNLOQCD_NLOEW_ZZQQB) vs generator m(ZZ) in
       4 bins of |cos theta*|. Weight kfactor_qqZZ; variations stored for reference (not used by the card builder):
-      kfactor_qqZZ_QCD (QCD_up/QCD_dn over nominal), kfactor_qqZZ_EW, kfactor_qqZZ_smoothing, kfactor_qqZZ_As
-      (1 +/- relative value). |cos theta*| bins: [0,0.25) cos3, [0.25,0.5) cos2, [0.5,0.75) cos1, [0.75,1] cos0
+      kfactor_qqZZ_QCD (Up/Down = QCD_up/QCD_dn, multiplicative factors on the nominal k as CJLST KFactor_ZZQQB_QCD_up/dn
+      and coffea-2026 kfactors.py; 2026-11-24, was QCD_up|dn / nominal), kfactor_qqZZ_EW, kfactor_qqZZ_smoothing,
+      kfactor_qqZZ_As (1 +/- relative value). |cos theta*| bins: [0,0.25) cos3, [0.25,0.5) cos2, [0.5,0.75) cos1, [0.75,1] cos0
       (CJLST intended mapping kfac_m4l__cos{3-i}; their list aliasing bug makes every bin use cos0, not copied).
 
 Generator m(ZZ) = LHE four-lepton mass (CJLST: GenZZ_mass, the four pre-FSR leptons from the Z decays; equal at
@@ -136,7 +137,7 @@ def ggzz_kfactor(m):
 
 
 def qqzz_kfactor(m, acos):
-    """dict of per-event arrays for qq->ZZ: nominal, QCD_up, QCD_dn (absolute), EW/smoothing/As (relative)."""
+    """dict of per-event arrays for qq->ZZ: nominal, QCD_up, QCD_dn (multiplicative factors), EW/smoothing/As (relative)."""
     _, q = _tables()
     keys = ("nominal", "QCD_up", "QCD_dn", "EW_factor", "smoothing_factor", "alpha_S_factor")
     out = {kk: np.full(len(m), np.nan) for kk in keys}
@@ -175,7 +176,7 @@ def add_zz_kfactor_weights(events, weights_container, dataset, variation="nomina
         t = qqzz_kfactor(m, acos)
         weights_container.add("kfactor_qqZZ", t["nominal"])
         if variation == "nominal":
-            weights_container.add("kfactor_qqZZ_QCD", one, weightUp=t["QCD_up"] / t["nominal"],
-                                  weightDown=t["QCD_dn"] / t["nominal"])
+            weights_container.add("kfactor_qqZZ_QCD", one, weightUp=t["QCD_up"],
+                                  weightDown=t["QCD_dn"])
             for src, key in (("EW", "EW_factor"), ("smoothing", "smoothing_factor"), ("As", "alpha_S_factor")):
                 weights_container.add(f"kfactor_qqZZ_{src}", one, weightUp=1.0 + t[key], weightDown=1.0 - t[key])
