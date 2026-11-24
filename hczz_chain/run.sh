@@ -17,7 +17,9 @@ RAWB=$HCZZ_OUTPUTS/$HCZZ_WF_SR; RAWS=$HCZZ_OUTPUTS/$HCZZ_WF_SIG
 BKG=${RAWB}_scored_$HCZZ_MODEL; SIG=${RAWS}_scored_$HCZZ_MODEL                    # scored copies (same names as the 2026-11 chain)
 RAWH=$HCZZ_OUTPUTS/$HCZZ_WF_HB; HBS=${RAWH}_scored_$HCZZ_MODEL; HBSFX=; [ "$HCZZ_HB_MODE" = stitched ] && HBSFX=_hbst   # stitched H+b (HCZZ_HB_MODE)
 MO=$HCZZ_OUTPUTS/${HCZZ_WF_CR}_merged_perjet; ZXEST=$HCZZ_RUN/zx_estimate; ZX=$HCZZ_RUN/zx_mva_$HCZZ_MODEL
-SUMW=$HCZZ_RUN/sumw; KT=k$(echo $HCZZ_KAPPA | tr -d . | tr , _); CARDS=$HCZZ_RUN/cards/${HCZZ_MODEL}_$KT
+SUMW=$HCZZ_RUN/sumw; KT=k$(echo $HCZZ_KAPPA | tr -d . | tr , _)
+CTSFX=${HCZZ_CTAG2D_SF:+_ctsf$HCZZ_CTAG2D_SF}$([ "${HCZZ_CTAG2D_TOTAL:-0}" = 1 ] && echo _cttot)   # 2026-11-18 c-tag side cards: updated SF files (HCZZ_CTAG2D_SF) / single Total nuisance (HCZZ_CTAG2D_TOTAL)
+KT=$KT$CTSFX; CARDS=$HCZZ_RUN/cards/${HCZZ_MODEL}_$KT
 lcg() { source $HCZZ_LCG_POST >/dev/null 2>&1; }
 log() { echo "[$(date '+%F %T')] $*"; }
 

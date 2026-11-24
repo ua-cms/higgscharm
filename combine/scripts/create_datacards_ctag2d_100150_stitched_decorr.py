@@ -46,7 +46,7 @@ def _decorr_backgrounds(scored_dir, sumw_by_group):
 
 
 def _decorr_signal(df, era, usable):
-    if dec.RESID not in usable:
+    if not dec.has_ctag(usable):
         return {}
     w = df["weight_nominal"].fillna(0).values
     return {k: (w * u, w * d) for k, (u, d) in dec._event_ratios(df, era).items() if k in usable}
@@ -54,6 +54,15 @@ def _decorr_signal(df, era, usable):
 
 rs.load_mc_scored_parquets_rawsf = _decorr_backgrounds
 st.ctag2d_weights = _decorr_signal
+
+# 2026-11-18 HCZZ_CTAG2D_SF=<version>: updated 2D c-tag SF files, central SF swapped post hoc in every MC weight (ctag2d_sfnew.py)
+CTAG_SF = os.environ.get("HCZZ_CTAG2D_SF", "")
+if CTAG_SF:
+    import atexit
+    import ctag2d_sfnew
+    ctag2d_sfnew.install(dc.E, CTAG_SF)
+    atexit.register(ctag2d_sfnew.report)
+print(f"  c-tag: {'official Total per year ' + str(dec.NEW_SYST) if dec.TOTAL else 'stat sources + resid'}, SF files {CTAG_SF or 'nominal'}")
 
 if MUSF:
     import musf_recompute

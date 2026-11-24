@@ -41,12 +41,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # this combine/s
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repository root (was the EOS Higgscharmnew checkout)
 import create_datacards_ctag2d_100150 as dc
 import create_datacards_ctag2d_100150_rawsf as rs
-from analysis.corrections.ctag2d import _category_np, CAT_TO_WP, CORRECTION_NAME, PT_BINS, correction_name
+from analysis.corrections.ctag2d import _category_np, CATS, CAT_TO_WP, CORRECTION_NAME, PT_BINS, correction_name, NUIS_YEAR
 from analysis.corrections.utils import correction_files
 
 ERAS = dc.ERAS
 JET_COLS = ["jet_btagPNetCvL", "jet_btagPNetCvB", "jet_hadronFlavour", "jet_pt"]
 RESID = "CMS_ctag2d_resid"
+# 2026-11-18 HCZZ_CTAG2D_TOTAL=1: no stat sources, one official up/down_Total nuisance per calibration year (CMS_ctag2d_<year>)
+TOTAL = os.environ.get("HCZZ_CTAG2D_TOTAL", "0") == "1"
 
 PRUNE_THRESHOLD = 1e-3
 for i, a in enumerate(sys.argv):
@@ -63,14 +65,22 @@ def _stat_groups(era):
     return sorted(k[3:] for k in keys if re.fullmatch(r"up_Stat_flav[LCB]_[LCB]\d", k))
 
 
-STAT_GROUPS = {era: _stat_groups(era) for era in ERAS}
+STAT_GROUPS = {era: [] if TOTAL else _stat_groups(era) for era in ERAS}
 
 
 def stat_name(group, era):
     return f"CMS_ctag2d_stat_{group[5:]}_{era}"   # Stat_flavC_C0 -> CMS_ctag2d_stat_flavC_C0_<era>
 
 
-NEW_SYST = [stat_name(g, era) for era in ERAS for g in STAT_GROUPS[era]] + [RESID]
+def total_name(era):
+    return f"CMS_ctag2d_{NUIS_YEAR[era]}"
+
+
+NEW_SYST = sorted({total_name(era) for era in ERAS}) if TOTAL else [stat_name(g, era) for era in ERAS for g in STAT_GROUPS[era]] + [RESID]
+
+
+def has_ctag(usable):
+    return bool(set(NEW_SYST) & set(usable))
 
 
 def _jet_sfs(cvl, cvb, flav, pt, era):
@@ -81,14 +91,19 @@ def _jet_sfs(cvl, cvb, flav, pt, era):
     out = {}
     su2 = np.zeros_like(c)
     sd2 = np.zeros_like(c)
+    # 2026-11-20 the _202610 2024 file puts the placeholder shift (+1.0/-0.5) of EVERY placeholder cell into EVERY Stat_flav*_* key (33 copies of the same variation, 2024 r 282 -> 605); old files are zero there, so a group's shift in a foreign placeholder cell (central == 1.0) is dropped and each placeholder cell keeps only its own group (2022 _202610 foreign shifts sit in measured cells = fit correlations, kept)
+    cat = _category_np(cvl, cvb, era)
+    placeholder = np.abs(c - 1.0) < 1e-9
     for g in STAT_GROUPS[era]:
         gu, gd = ev("up_" + g) - c, ev("down_" + g) - c
+        foreign = placeholder & ~((flav == {"L": 0, "C": 4, "B": 5}[g[9]]) & (cat == CATS.index(g[11:])))
+        gu, gd = np.where(foreign, 0.0, gu), np.where(foreign, 0.0, gd)
         su2 += gu ** 2
         sd2 += gd ** 2
         out[stat_name(g, era)] = (c + gu, c + gd)
     ru = np.sign(tu) * np.sqrt(np.clip(tu ** 2 - su2, 0, None))
     rd = np.sign(td) * np.sqrt(np.clip(td ** 2 - sd2, 0, None))
-    out[RESID] = (c + ru, c + rd)
+    out[total_name(era) if TOTAL else RESID] = (c + ru, c + rd)
     return c, out
 
 
@@ -133,12 +148,12 @@ def load_mc_scored_parquets_decorr(scored_dir, sumw_by_group):
                 continue
             scale = dc.event_scale(era, sample_name, sumw_by_group)
             usable = dc.USABLE_SYST.get(proc, set())
-            has_ctag = RESID in usable   # CMS_ctag2d itself was swapped for NEW_SYST at import
+            has_ctag_ = has_ctag(usable)   # CMS_ctag2d itself was swapped for NEW_SYST at import
             old_syst = [s for s in usable if s != "CMS_ctag2d" and s not in NEW_SYST]
             is_hb = (proc != "Signal" and dc.is_old_hplusbottom(sample_name))
             requestable = [s for s in old_syst if not (is_hb and s in dc.HPLUSBOTTOM_BUGGY_SYST)]
             syst_cols = [dc.syst_col(s, d, era) for s in requestable for d in ("Up", "Down")]
-            jet_cols = rs.jet_score_cols(era) if has_ctag else []
+            jet_cols = rs.jet_score_cols(era) if has_ctag_ else []
 
             for pq_file in E.files(sample_dir, ".parquet"):
                 base_cols = ["zz_mass_inclusive", "mva_score_Signal", "weight_nominal"]
@@ -168,7 +183,7 @@ def load_mc_scored_parquets_decorr(scored_dir, sumw_by_group):
                             arr = nominal
                         proc_syst_weights[proc][syst][d].append(arr)
 
-                if has_ctag:
+                if has_ctag_:
                     if all(c in df_win.columns for c in jet_cols):
                         ratios = _event_ratios(df_win, era)
                     else:
