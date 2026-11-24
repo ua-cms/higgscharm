@@ -64,6 +64,11 @@ dc.ERAS[:] = ERAS_2024
 dc.LUMINOSITY_PB["2024"] = LUMI_2024_PB
 dc.TOTAL_LUMI_PB = LUMI_2024_PB
 dc.SUMW_KEY = "sumw_preveto"
+# 2026-11-19: HCZZ_JES_REGROUPED=1 (hczz_chain/config.sh default since a5833d5) with the 2022/23-only JES_ERA_SUFFIX made shift_dir() raise KeyError '2024'; the final 2024 production has only regrouped dirs (6 shared CMS_scale_j_<src>, 5 CMS_scale_j_<src>_2024, CMS_res_j_2024), so the era-specific JES/JER nuisances are rebuilt for 2024 alone (shared sources keep the 2022/23 names -> correlated in the combination)
+if dc.JES_REGROUPED:
+    dc.JES_ERA_SUFFIX = {"2024": "2024"}
+    dc.JECSHIFTS_SYSTEMATICS = ([f"CMS_scale_j_{s}" for s in dc.JES_CORR_SOURCES] + [f"CMS_scale_j_{s}_2024" for s in dc.JES_ERA_SOURCES] + ["CMS_res_j_2024"]
+                                + [s for s in dc.JECSHIFTS_SYSTEMATICS if not s.startswith(("CMS_scale_j", "CMS_res_j"))])
 
 import create_datacards_ctag2d_100150_rawsf as rs
 import create_datacards_ctag2d_100150_decorr as dec
