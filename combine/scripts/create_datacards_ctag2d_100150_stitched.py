@@ -71,6 +71,20 @@ FS_PREFIX = {"4FS": "HPlusCharm", "3FS": "Stitch3FS_cH_"}
 MUON_ID_SF = {"2022preEE": 0.99713, "2022postEE": 0.99467, "2023preBPix": 0.99733, "2023postBPix": 0.99906}
 
 
+def shift_muon_id_sf(jecshifts_dir, same_jobs=False):
+    """Per-era divisor of the JES/JER/lepton-shift sumw: MUON_ID_SF only for the legacy *_jecshifts productions (no muon block, SF missing from weight_nominal); shift dirs of the nominal production (--jecshifts-dir == --scored-dir, written by the same jobs) already carry it, dividing again scaled every background shift template by MUON_ID_SF[era] (2026-11-23, SMEFT report). same_jobs: the dir is known to hold nominal + shifts from one job (H+b). HCZZ_SHIFT_MUSF_DIV=1/0 forces it on/off."""
+    force = os.environ.get("HCZZ_SHIFT_MUSF_DIV", "")
+    if force:
+        legacy = force == "1"
+    elif same_jobs:
+        legacy = False
+    else:
+        a = sys.argv
+        scored = a[a.index("--scored-dir") + 1] if "--scored-dir" in a else None
+        legacy = scored is None or os.path.realpath(scored.rstrip("/")) != os.path.realpath(jecshifts_dir.rstrip("/"))
+    return dict(MUON_ID_SF) if legacy else {era: 1.0 for era in MUON_ID_SF}
+
+
 def _parse_own_args():
     p = argparse.ArgumentParser(add_help=False)
     p.add_argument("--fs-scored-dir", default=f"{OUT}/hplusc_mva_4class_ctag2d_fs_scored_v1")
@@ -822,24 +836,26 @@ def load_jecshifts_with_stitched_signal(jecshifts_dir, sumw_by_group):
     try:
         if SUMW_TABLE:
             # own chunk coverage of every jecshifts shift dir (2026-10-05: per shift dir, see
-            # load_jecshifts_pershift); / MUON_ID_SF = the missing muon ID SF
-            # (flat across processes to 0.0005, Notes/hczz-fs-stitching-builder-step-f-2026-09-29.md sec. 4)
+            # load_jecshifts_pershift); legacy *_jecshifts only: / MUON_ID_SF = the missing muon ID SF
+            # (flat across processes to 0.0005, Notes/hczz-fs-stitching-builder-step-f-2026-09-29.md sec. 4), see shift_muon_id_sf
             tab = _table_sumw_pershift("jec")
-            per = {(sh, era, g): sw / MUON_ID_SF[era] for (sh, era, g), sw in tab.items()}
+            musf = shift_muon_id_sf(jecshifts_dir)
+            per = {(sh, era, g): sw / musf[era] for (sh, era, g), sw in tab.items()}
             groups = {(era, g) for (_, era, g) in tab}
             varying = sorted({(era, g) for (era, g) in groups
                               if len({round(sw, 6) for (sh, e2, g2), sw in tab.items() if (e2, g2) == (era, g)}) > 1})
             print(f"  JES/JER backgrounds: sumw per shift dir from the table ({len(tab)} shift-era-groups, "
-                  f"{len(groups)} era-groups, {len(varying)} with shift-dependent sumw: {varying}), muon ID SF folded in")
+                  f"{len(groups)} era-groups, {len(varying)} with shift-dependent sumw: {varying}), "
+                  f"{'muon ID SF folded in (legacy jecshifts)' if any(v != 1.0 for v in musf.values()) else 'muon ID SF already in weight_nominal'}")
             with _skip_hb():
                 jec = load_jecshifts_pershift(jecshifts_dir, per)
             if HB:
-                # shift dirs written by the same jobs as the nominal: one sumw per piece, / MUON_ID_SF as the other backgrounds here;
+                # shift dirs written by the same jobs as the nominal: one sumw per piece, muon ID SF already in the weights (shift_muon_id_sf);
                 # a nuisance not acting on an era reads SUMW_TABLE["nom"] (load_jecshifts_pershift)
                 for (era, g), sw in HB.SUMW.items():
                     SUMW_TABLE["nom"].setdefault(era, {})[g] = {"sumw": sw, "n_missing": 0}
                 with HB.active():
-                    jec["HPlusB"] = load_jecshifts_pershift(CFG.hb_scored_dir, HB.ShiftSumw(MUON_ID_SF))["HPlusB"]
+                    jec["HPlusB"] = load_jecshifts_pershift(CFG.hb_scored_dir, HB.ShiftSumw(shift_muon_id_sf(CFG.hb_scored_dir, same_jobs=True)))["HPlusB"]
         else:
             with _skip_hb():
                 jec = dc_load_jecshifts_orig(jecshifts_dir, sumw_by_group)
