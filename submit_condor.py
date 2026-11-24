@@ -1,5 +1,6 @@
 import os
 import json
+import shutil
 import argparse
 import subprocess
 from pathlib import Path
@@ -109,8 +110,17 @@ if __name__ == "__main__":
     print(f"Creating {args.workflow}-{args.year}-{args.dataset} condor file")
     jobname = f"{args.workflow}_{args.dataset}"
 
-    # make condor and log directories
+    # make condor and log directories; the lxplus schedd refuses logs on EOS, so an EOS checkout writes the submit files, logs and a copy of
+    # the submit template + script under HCZZ_CONDOR_BASE (default ~/condor_<checkout name>, AFS); BASEDIR (code the job runs) stays the checkout
     condor_dir = Path.cwd() / "condor"
+    if str(Path.cwd().resolve()).startswith("/eos"):
+        template_dir = condor_dir
+        condor_dir = Path(os.environ.get("HCZZ_CONDOR_BASE", Path.home() / f"condor_{Path.cwd().name}"))
+        if str(condor_dir.resolve()).startswith("/eos"):
+            raise SystemExit(f"HCZZ_CONDOR_BASE={condor_dir} is on EOS: the lxplus schedd refuses log files there, use an AFS path")
+        condor_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("submit.sub", "submit.sh"):
+            shutil.copy2(template_dir / name, condor_dir / name)
     job_dir = condor_dir / args.workflow / args.year / args.dataset
     if not job_dir.exists():
         job_dir.mkdir(parents=True, exist_ok=True)
