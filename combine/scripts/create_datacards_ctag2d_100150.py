@@ -1233,6 +1233,10 @@ def check_jecshift_yields(histograms, max_rel=0.15):
         for syst in JECSHIFTS_SYSTEMATICS:
             for d in ("Up", "Down"):
                 h = histograms.get(f"{p}_{syst}{d}")
+                # 2026-11-19 sidebands: HCZZ_JECCHECK_MIN_EVENTS skips templates within that many events of the nominal (signal/H+b
+                # ~1e-3 events outside 105-160 give "0.000 vs 0.000" failures); default 0 = unchanged check
+                if h is not None and abs(h.sum() - nom.sum()) <= float(os.environ.get("HCZZ_JECCHECK_MIN_EVENTS", "0")):
+                    continue
                 if h is not None and abs(h.sum() / nom.sum() - 1) > max_rel:
                     bad.append(f"{p}_{syst}{d}: {h.sum():.3f} vs nominal {nom.sum():.3f}")
     if bad:

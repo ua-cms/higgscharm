@@ -39,6 +39,25 @@ def unrolled_edges(m4l_edges, score_edges):
 
 
 M0, M1 = 105.0, 160.0
+# 2026-11-19 m4l sidebands: HCZZ_UNROLL_SB="70,105,160,180" maps the windows [70,105) and [160,180) onto one contiguous
+# effective mass m' (each window shifted down to close the gaps, here m' = m and m - 55), M0..M1 = 70..125; m4l outside
+# the windows (the 105-160 signal region) gets s = -1 and is dropped. --bin-edges / --print-cat-edges are then in m'.
+SB = [float(x) for x in _os.environ.get("HCZZ_UNROLL_SB", "").split(",") if x]
+if SB:
+    SB = list(zip(SB[0::2], SB[1::2]))
+    SB_SHIFT = [sum(b[0] - a[1] for a, b in zip(SB[:k], SB[1:k + 1])) for k in range(len(SB))]   # gap closed below window k
+    M0, M1 = SB[0][0], SB[-1][1] - SB_SHIFT[-1]
+
+
+def eff_mass(m):
+    """m4l -> m' (sidebands) or m4l itself; NaN outside the sideband windows."""
+    if not SB:
+        return m
+    out = np.full_like(m, np.nan, dtype=float)
+    for (lo, hi), sh in zip(SB, SB_SHIFT):
+        w = (m >= lo) & (m < hi)
+        out[w] = m[w] - sh
+    return out
 
 
 def cat_edges(cats):
@@ -116,7 +135,7 @@ def read_parquet(path, columns=None):
         u = np.where(ok, (np.clip(i, 0, N - 1) + np.clip(s, 0.0, 1.0 - 1e-9)) / N, -1.0)
     else:
         j = np.searchsorted(SCAT, np.clip(s, 0.0, 1.0), side="right") - 1
-        x = (m - M0) / (M1 - M0)
+        x = (eff_mass(m) - M0) / (M1 - M0)
         ok = (s >= 0) & (j >= 0) & (j < N) & np.isfinite(m) & (x >= 0) & (x < 1)
         u = np.where(ok, (np.clip(j, 0, N - 1) + np.clip(x, 0.0, 1.0 - 1e-9)) / N, -1.0)
     STATS["files"] += 1
@@ -135,7 +154,8 @@ import runpy
 if MODE == "m4l":
     print(f"[unroll] m4l edges {M4L_EDGES.tolist()} ({N} bins); mva_score_Signal -> (i + s) / {N}")
 else:
-    print(f"[unroll] score categories {SCAT.tolist()} ({N}); mva_score_Signal -> (j + (m4l-105)/55) / {N}")
+    print(f"[unroll] score categories {SCAT.tolist()} ({N}); mva_score_Signal -> (j + (m'-{M0:g})/{M1 - M0:g}) / {N}"
+          + (f", sidebands {SB} (m' = m4l - gap)" if SB else ""))
 sys.argv[0] = f"{SCRIPTS}/create_datacards_2024.py"
 runpy.run_path(sys.argv[0], run_name="__main__")
 print(f"[unroll] patched {STATS['files']} parquet reads, {STATS['events']} events")
