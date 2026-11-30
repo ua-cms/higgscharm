@@ -1,9 +1,8 @@
 import correctionlib
 import awkward as ak
 from coffea.analysis_tools import Weights
-
-from analysis.corrections.utils import unflat_sf
 from analysis.corrections.correctionlib_files import correction_files
+from analysis.corrections.utils import unflat_sf, candidate_leptons_only
 
 
 class ElectronHZZWeights:
@@ -31,7 +30,7 @@ class ElectronHZZWeights:
         shift: str,
     ) -> None:
         self.events = events
-        self.electrons = events.selected_electrons
+        self.electrons = candidate_leptons_only(events, events.selected_electrons)
         self.weights = weights
         self.year = year
         self.shift = shift
