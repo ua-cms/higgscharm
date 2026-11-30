@@ -556,7 +556,7 @@ def apply_jerc_corrections(
         if len(jerc_id_arr) >= 2 and jerc_id_arr[0] == "JEC":
             jes_sources_id = jerc_id_arr[1]
         else:
-            jes_sources_id = "total"  # Default case
+            jes_sources_id = "reduced"  # Default case
         jer_split = get_JER_bins()
         if len(jerc_id_arr) == 4 and jerc_id_arr[2] == "JER":
             jer_split_id = jerc_id_arr[3]
