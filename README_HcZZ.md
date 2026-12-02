@@ -20,7 +20,7 @@ source /cvmfs/sft.cern.ch/lcg/views/LCG_105/x86_64-el9-gcc13-opt/setup.sh
 
 ## Contents
 
-- [Current state (2026-11-17) — start here](#current-state-2026-11-17--start-here)
+- [Current state (2026-12-02) — start here](#current-state-2026-12-02--start-here)
 - [State of 2026-10-23 (superseded)](#state-of-2026-10-23-superseded)
 - [Pipeline overview (August 2026)](#pipeline-overview-august-2026)
 - [0. Prerequisites](#0-prerequisites)
@@ -38,7 +38,26 @@ source /cvmfs/sft.cern.ch/lcg/views/LCG_105/x86_64-el9-gcc13-opt/setup.sh
 
 ---
 
-## Current state (2026-11-17) — start here
+## Current state (2026-12-02) — start here
+
+**Final result (2026-12-01), expected 95% CL upper limit on r = σ/σ_SM (blind, Asimov): r < 411.5 (2022+2023), 327.5 (2024), 253.5
+(2022–2024)** (68% band 170.8–389.9 combined). It supersedes the 11-24 nominal (447.5 / 282.0 / 234.5), which used the BTV 1D Loose c-jet:
+BTV allows no 1D WP together with the 2D c-tag categories/SFs, so the final selection has **≥ 1 jet and no c-tag WP**.
+
+- **Production:** `hplusc_mva_4class_ctag2d_jkin_{bkg,fschad,hb}` (earlier name `..._tagrank_*`, used for the EOS production) (= the `_final_*` workflows below without the Loose c-jet, ≥ 1 jet,
+  no c-jet selection or ordering: `cjets` = all jets in pT order; 2D c-tag category column, Hessian PDF eigenvector columns
+  `lhepdf_eig001..100`); `hplusc_mva_4class_CR_merged_final` for Z+X. MVA training rows from the nominal-only `..._jkinnom_*` twins (no shift dirs; earlier `..._tagranknom_*`).
+- **MVA:** `kf_dd_jkin_h128l3_trpt` (registry default; `models/kf_dd_jkin_h128l3_trpt/`: 5 fold models + training config): 66 inputs,
+  no c-jet inputs, the first 3 jets in exact pT order with |Δφ|, |Δη| to the 4ℓ system, MLP 128×3, DisCo λ 1.42; held-out D_κ AUC
+  0.782 (2022/23) / 0.788 (2024), no m4ℓ sculpting (R 1.01–1.02). Rows `hczz_chain/training/kfold_jkin_rows.sh`, training `train_kfold_jkin.sh`.
+- **Cards:** as below plus the final switches in [`hczz_chain/final_jkin.env`](hczz_chain/final_jkin.env): Hessian PDF per bin
+  (`HCZZ_PDF_EIG`), new 2D c-tag SFs `_202610` split by source with Livio's rules (`HCZZ_CTAG2D_SF`, `_CTAG_RENORM`, `_CTAG_DROP_L0`,
+  `_CTAG_L0_PROP`), LUM POG Run-3 lumi (`HCZZ_LUMI_RUN3`), asymmetric qqZZ scale, stitched H+b without the official bbH, ≥ 1-jet SR and Z+X.
+- **Run it:** `set -a; source hczz_chain/final_jkin.env; set +a; HCZZ_IMPACTS=1 hczz_chain/make_dag.sh all` (scoring with 2024 split per
+  dataset, Z+X, Σw, cards, combination, impacts); see [`hczz_chain/README.md`](hczz_chain/README.md#final-result-2026-12-01).
+- The bullets below (2026-11-17) still describe the common framework; where they name the model, workflows or limits they are superseded.
+
+### Framework (2026-11-17)
 
 This branch (`HcZZ_full_c26`) is the HcZZ analysis on the ua-cms `coffea-2026` framework, validated against the production
 code (2022 SR/CR/signal/data identical; 2024 only the coffea-2026 pileup change). Everything after this section is the

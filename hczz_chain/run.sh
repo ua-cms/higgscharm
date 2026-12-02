@@ -10,6 +10,7 @@
 #   run.sh card2223                                     2022/23 2D (D, m4l) card: event dump -> bin optimiser -> 40-bin card -> limit
 #   run.sh card2024 <kappa|plain> [stitched|4fs]        2024 2D card (D_kappa or P(S)), FS-stitched signal (default) or 4FS alone -> limit
 #   run.sh combo <kappa|plain>                          2022/23 + 2024 combination (2024 card of that kind, 2024 nuisances decorrelated)
+#   run.sh impacts <2223|2024|comb>                     impacts (Asimov at the expected limit) of the kappa cards / their combination
 set -o pipefail
 HERE=${HCZZ_REPO:+$HCZZ_REPO/hczz_chain}; HERE=${HERE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}; source $HERE/config.sh   # condor: HCZZ_REPO from the submit file
 TOOLS=$HERE/tools; INPUTS=$HERE/inputs; SCRIPTS=$HCZZ_REPO/combine/scripts; cd $HCZZ_REPO
@@ -138,5 +139,9 @@ combo)
   # 2026-11-26: both lines of THIS run must carry a limit (text2workspace errors used to leave empty lines and exit 0, e.g. lumi1125 CB)
   [ $(tail -n 2 $W/limits.txt | grep -c "Expected 50.0%") -eq 2 ] || { log "COMBINATION FAILED: no limit in $W/limits.txt (see t2w_*.log)"; tail -n 2 $W/limits.txt; exit 1; }
   cat $W/limits.txt ;;
+impacts)   # 2026-12-02: impacts of the final results (tools/impacts.sh): <2223|2024|comb>, 2024 = the kappa card
+  C23=$CARDS/2223$HBSFX/card_b0p1r0p5cat40; C24=$CARDS/2024_kappa$HBSFX/card_b0p1r0p5cat40; O=$HCZZ_RUN/impacts/${HCZZ_MODEL}_$KT/$1
+  case $1 in 2223) C24=-;; 2024) C23=-;; comb) ;; *) echo "impacts <2223|2024|comb>"; exit 1;; esac
+  env -i HOME=$HOME USER=$USER PATH=/usr/bin:/bin bash -c "source /cvmfs/cms.cern.ch/cmsset_default.sh >/dev/null 2>&1; cd $HCZZ_COMBINE_SRC; eval \$(scramv1 runtime -sh 2>/dev/null); bash $TOOLS/impacts.sh $1 $C23 $C24 $O" ;;
 *) sed -n 3,11p $0; exit 1 ;;
 esac

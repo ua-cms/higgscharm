@@ -1,0 +1,2 @@
+held-out fold kf2 events per class [79097, 12596, 90000, 531397]
+AUC P(S): S/qqZZ 0.7174 S/ggZZ 0.8226 S/OH 0.7194 S/all 0.7213

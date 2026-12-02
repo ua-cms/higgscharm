@@ -3,7 +3,7 @@
 # Paths are relative to the repository root; md5 sums are checked before scoring (analysis/postprocess/mva_registry.py).
 # The era passed to the scorer selects the c-tagger (PNet 2022/2023, UParTAK4 2024+), the 2D jet-category boundaries
 # (JET_TAG_BOUNDARIES_BY_ERA) and, for models with the is_2024 input, its value. Always use a model with its own config.
-default: kf_dd_cjdphi_h128l3_3fs24  # NOMINAL, frozen 2026-11-18 (user) after its 2022/23 limit; also the chain model (hczz_chain/config.sh HCZZ_MODEL)
+default: kf_dd_jkin_h128l3_trpt  # NOMINAL since 2026-11-28 (user: keep jkin and finalise); final full-systematics limits 2026-12-01 r < 411.5 (2022/23) / 327.5 (2024) / 253.5 (2022-2024); chain model (hczz_chain/config.sh HCZZ_MODEL)
 models:
   n2_noid_dd_both:
     status: candidate  # final single-model choice of 2026-11-13; superseded for the cards by the k-fold models (2026-11-14/16)
@@ -32,7 +32,7 @@ models:
       test2024: {S_vs_qqZZ: 0.7327, S_vs_ggZZ: 0.7645, S_vs_OtherHiggs: 0.8449}
       m4l_sculpting_R115_135_at_20pct_ZZ_eff: {test2223: 1.109, test2024: 1.029}
   kf_dd_cjdphi_h128l3_3fs24:
-    status: nominal  # frozen 2026-11-18 (user): retrained 2026-11-16 with the 2024 stitched signal (4FS 0c + 3FS >=1c, as 2022/23); used for the cards and limits
+    status: superseded  # 2026-11-28 by kf_dd_jkin_h128l3_trpt (BTV Loose c-jet selection dropped); was nominal 2026-11-18 (user): retrained 2026-11-16 with the 2024 stitched signal (4FS 0c + 3FS >=1c, as 2022/23); used for the cards and limits
     description: = kf_dd_cjdphi_h128l3 (62 inputs, MLP 128 x 3, DisCo 1.42, same Other Higgs mix) with the 2024 signal stitched like 2022/23 (Stitch3FS_cH_2024 + _ext1_2024 n_genc10 >= 1, 4FS n_genc10 == 0); 2022/23 rows unchanged
     config: models/kf_dd_cjdphi_h128l3_3fs24/hc_zzto4l_mw_training_4class_fsextv2_comb2224_noid_nomult_dd_cjdphi_kfold.yml
     model: models/kf_dd_cjdphi_h128l3_3fs24/kf0/best_model.pt
@@ -63,6 +63,33 @@ models:
       heldout_S_vs_all_PS: {y2223_mean: 0.762, y2024_mean: 0.773}
       m4l_sculpting_R115_135_ZZ_eff_50_20_10_5pct: {Dkappa: [1.02, 1.02, 1.01, 1.02], PS: [1.03, 1.04, 1.05, 1.07]}
       limit_2223_binned_cat40_kappa: 448.0  # hczz_chain 2026-11-18 (vs 64x2 k-fold 437.5: same card content, Z+X scored higher in the mid D_kappa categories, within Z+X CR stat)
+  kf_dd_jkin_h128l3_trpt:
+    status: nominal  # 2026-11-28 (user: keep jkin and finalise), frozen; final chain = jkin production (hplusc_mva_4class_ctag2d_jkin_*, earlier name tagrank_*; no BTV Loose c-jet, >= 1 jet, no b+c ordering), full systematics: r < 411.5 (2022/23), 327.5 (2024), 253.5 (2022-2024), held-out D_kappa AUC S/all 0.782 (2022/23) / 0.788 (2024), ZZ sculpting R(115-135) 1.01-1.02
+    description: '= kf_dd_cjdphi_h128l3_3fs24 recipe (62 inputs, MLP 128 x 3, DisCo 1.42) retrained on the tagranknom production (>= 1 jet, no c-tag WP), first 3 jets in exact pT (re-sorted, HCZZ_JET_ORDER=ptsort) order, no b+c ordering anywhere; dd_jkin: NO cjets inputs (cjets_h_dphi_inclusive, kin_deta_cj_4l -> kin_dphi/deta_j{1,2,3}_4l for all 3 pT-ordered jets, 66 inputs), card signal mix, stitched H+b in training, 2026-11-27'
+    jet_order: ptsort  # scoring: export HCZZ_JET_ORDER=ptsort (final chain: HCZZ_ZX_TAGRANK=0, see hczz_chain/final_jkin.env)
+    config: models/kf_dd_jkin_h128l3_trpt/hc_zzto4l_mw_training_4class_fsextv2_comb2224_noid_nomult_dd_jkin_kfold.yml
+    model: models/kf_dd_jkin_h128l3_trpt/kf0/best_model.pt
+    kfold_models:
+      - models/kf_dd_jkin_h128l3_trpt/kf0/best_model.pt
+      - models/kf_dd_jkin_h128l3_trpt/kf1/best_model.pt
+      - models/kf_dd_jkin_h128l3_trpt/kf2/best_model.pt
+      - models/kf_dd_jkin_h128l3_trpt/kf3/best_model.pt
+      - models/kf_dd_jkin_h128l3_trpt/kf4/best_model.pt
+    md5:
+      config: 43b7f67e8b46c24f5f1418a99bb6f619
+      model: 49402e196e338cd07cedd03ec5606503
+      kfold: [49402e196e338cd07cedd03ec5606503, 2ea8a9a7921d19c9c8b6822b5a96c38b, 547354a08ac7269188ab7f4ecd37efd9, 3313a2b26ed991744ddc0c4a94a9e87d, 0c32f2e4f2c42bc9bc935c332c3b09e5]
+    fold: int(md5(parquet chunk file name)) % 5 (analysis/postprocess/kfold.py chunk_fold); Z+X rows by row index % 5
+    architecture: MLP_HcZZ_MW_Deep_4class (HCZZ_MLP_HIDDEN=128, HCZZ_MLP_LAYERS=3 in training)
+    classes: [qqZZ, ggZZ, Signal, Other_Higgs]
+    signal_class: Signal
+    n_inputs: 66
+    eras: [2022preEE, 2022postEE, 2023preBPix, 2023postBPix, 2024, 2025, 2026]
+    tagger: {PNet: [2022preEE, 2022postEE, 2023preBPix, 2023postBPix], UParTAK4: [2024, 2025, 2026]}
+    training:
+      rows: Analysis/tagrank_2026_11_25/kfold_jkin (build_kfold_tagrank.py, HCZZ_JET_ORDER=ptsort, HCZZ_KF_NAME=jkin), datasets hcZZ_kf<k>_trjkin, training_version kf<k>_h128l3_trjkin
+      settings: 40 epochs, lr 5e-4, batch 4096, train/val 0.8, class weighting, DisCo lambda 1.42 on qqZZ+ggZZ in 105 < m4l < 160 GeV
+      date: 2026-11-25
   kf_dd_cjdphi_h128l3:
     status: superseded  # by kf_dd_cjdphi_h128l3_3fs24 (2024 signal plain 4FS here); no card was built with these models
     description: 5-fold cross-application of the dd_cjdphi recipe (62 inputs = dd_both without kin_dphi_j_4l), MLP 128 x 3 residual blocks (207,620 parameters); model k trained without fold k, every event scored out-of-fold
