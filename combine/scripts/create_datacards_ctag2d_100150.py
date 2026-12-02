@@ -215,6 +215,9 @@ MVA_BINS = np.linspace(0, 1, 21)  # 20 bins
 # parquets. "col" is the base weight column name (Up/Down appended); era_dep
 # means the column name is suffixed by year (2022 vs 2023).
 # ---------------------------------------------------------------------------
+# 2026-12-02 (user): HCZZ_HIGGS_HF=1 -> Higgs+HF uncertainty higgs_HF (ggH/VBF events with a c OR b GEN jet, lepton-cleaned, as HiggsDNA;
+# analysis/corrections/higgs_hf.py add_higgs_hf_combined_weight) instead of higgs_plus_c (c GEN jet only, no cleaning; productions before 12-02)
+HF_NAME = "higgs_HF" if os.environ.get("HCZZ_HIGGS_HF") == "1" else "higgs_plus_c"
 SYSTEMATICS = {
     "lhe_pdf":        {"col": "weight_lhe_pdf",       "era_dep": False},
     "lhe_alphaS":     {"col": "weight_lhe_alphaS",    "era_dep": False},
@@ -257,7 +260,7 @@ SYSTEMATICS = {
     # ctag2d tree is STALE (that check was 2026-08-21; higgsHFWeight: true
     # was enabled in the workflow yaml by 2026-08-28) -- it was just never
     # wired into this SYSTEMATICS dict, which is the actual gap fixed here.
-    "higgs_plus_c":           {"col": "weight_higgs_plus_c",           "era_dep": False},
+    HF_NAME:                  {"col": f"weight_{HF_NAME}",             "era_dep": False},
 }
 
 # Per-process usable systematics, based on empirical sanity checks (2026-08-03/04):
@@ -361,7 +364,7 @@ USABLE_SYST = {
     # members with no alphaS variation at all, and ggZZ has no LHEScaleWeight
     # branch and degenerate lhe_pdf/lhe_alphaS -- unrelated to the abs() bug,
     # re-including wouldn't add real information for either).
-    "qqZZ":        set(SYSTEMATICS.keys()) - {"higgs_plus_c"} - {k for k in SYSTEMATICS if k.startswith("kfactor_ggZZ_")},
+    "qqZZ":        set(SYSTEMATICS.keys()) - {HF_NAME} - {k for k in SYSTEMATICS if k.startswith("kfactor_ggZZ_")},
     "Other_Higgs": set(SYSTEMATICS.keys()) - {k for k in SYSTEMATICS if k.startswith(("kfactor_ggZZ_", "kfactor_qqZZ_"))},
     "ggZZ":        {"ps_isr", "ps_fsr", "CMS_pileup", "CMS_ctag2d", "CMS_eff_m_id", "CMS_eff_e_id"} | EFF_E_RECO,
     # (kfactor_ggZZ_* added below for HCZZ_ZZ_KFACTOR_WEIGHTS; they exist only in gg->ZZ parquets)
@@ -738,7 +741,7 @@ def note_syst_col(proc, syst, direction, present, nominal_w, sample):
 
 # Partial coverage by design (never an error unless missing for the WHOLE process): higgs_plus_c exists only in
 # ggH/VBF parquets (higgs_hf.py), so a pooled Other_Higgs is partly without it.
-PARTIAL_BY_DESIGN = {"higgs_plus_c"}
+PARTIAL_BY_DESIGN = {HF_NAME}
 
 
 def check_missing_syst():
@@ -1174,7 +1177,7 @@ def split_other_higgs(per_process_scale=False):
         PROCESS_MAPPING[k] = v
     base = USABLE_SYST.pop("Other_Higgs")
     for p in new:
-        USABLE_SYST[p] = set(base) - ({"higgs_plus_c"} if p not in ("ggH", "VBF") else set())
+        USABLE_SYST[p] = set(base) - ({HF_NAME} if p not in ("ggH", "VBF") else set())
     CLASS_NAMES[:] = [c for c in CLASS_NAMES if c != "Other_Higgs"] + new
     CARD_MC_PROCS[:] = [c for c in CARD_MC_PROCS if c != "Other_Higgs"] + new
     HIGGS_BKG_PROCS[:] = new

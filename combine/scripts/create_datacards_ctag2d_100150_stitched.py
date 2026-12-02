@@ -236,6 +236,33 @@ if CFG.higgs_scale_norm:
         for _s in dc.PER_PROCESS_SCALE:
             dc.NORM_DECOUPLED.add((_p, f"{_s}_{_p}"))
     print(f"Higgs scale templates normalised + QCDscale lnN: {sorted(HIGGS_QCDSCALE)}")
+# 2026-12-02 (CMS Physics Days PDF recipe, M. Seidel): samples normalised to a higher-order cross section take its PDF+alphas uncertainty as
+# a normalisation lnN, the LHE PDF / alphas weights only for acceptance + shape. HCZZ_PDF_NORM=1: Higgs backgrounds with the LHCHWG 13.6 TeV
+# PDF+alphas (arXiv:2402.09955 Tables 1-5, m_H = 125 GeV; gg: ggH, ttH; qqbar: VBF, WH, ZH) and qqZZ with pdf_qqbar as HIG-24-013;
+# their lhe_pdf (all Hessian eigenvectors with HCZZ_PDF_EIG=1) and lhe_alphaS templates are rescaled to the nominal integral.
+PDF_NORM = os.environ.get("HCZZ_PDF_NORM") == "1"
+HIGGS_PDF = {"ggH": ("pdf_Higgs_gg", "1.032"), "ttH": ("pdf_Higgs_gg", "1.035"), "VBF": ("pdf_Higgs_qqbar", "1.021"),
+             "WminusH": ("pdf_Higgs_qqbar", "1.018"), "WplusH": ("pdf_Higgs_qqbar", "1.018"), "ZH": ("pdf_Higgs_qqbar", "1.016"),
+             "qqZZ": ("pdf_qqbar", "1.031/0.966")}
+if PDF_NORM:
+    if not CFG.split_other_higgs:
+        raise SystemExit("HCZZ_PDF_NORM=1 needs --split-other-higgs")
+    for _p in HIGGS_PDF:
+        for _s in ["lhe_pdf", "lhe_alphaS"] + list(getattr(dc, "PDF_EIG_NAMES", [])):
+            dc.NORM_DECOUPLED.add((_p, _s))
+    print(f"PDF+alphas: lhe_pdf / lhe_alphaS normalised + lnN for {sorted(HIGGS_PDF)}")
+# 2026-12-02 (user): gg->ZZ keeps its pdf_gg 3.2% and QCDscale_gg 3.9% lnN (as HIG-24-013); the k-factor table variations duplicated those rates.
+# HCZZ_GGZZ_KFAC_NORM=pdf: kfactor_ggZZ_PDFScale and kfactor_ggZZ_As shape-only; =all: also kfactor_ggZZ_QCDScale.
+GGZZ_KFAC_NORM = os.environ.get("HCZZ_GGZZ_KFAC_NORM", "")
+if GGZZ_KFAC_NORM not in ("", "pdf", "all"):
+    raise SystemExit(f"HCZZ_GGZZ_KFAC_NORM={GGZZ_KFAC_NORM}: use pdf or all")
+if GGZZ_KFAC_NORM:
+    _ks = ("kfactor_ggZZ_PDFScale", "kfactor_ggZZ_As") + (("kfactor_ggZZ_QCDScale",) if GGZZ_KFAC_NORM == "all" else ())
+    for _s in _ks:
+        dc.NORM_DECOUPLED.add(("ggZZ", _s))
+    print(f"ggZZ k-factor shapes normalised (lnN kept): {list(_ks)}")
+# 2026-12-02: HCZZ_ALPHAS_SCALE scales every lhe_alphaS template shift (0.75: the LHE members are alphas +-0.002, PDF4LHC / CJLST use +-0.0015)
+ALPHAS_SCALE = float(os.environ.get("HCZZ_ALPHAS_SCALE", "1"))
 if CFG.mass_window:
     # rs copies dc.MASS_WINDOW at import; both modules read their own global
     dc.MASS_WINDOW = rs.MASS_WINDOW = tuple(CFG.mass_window)
@@ -956,9 +983,9 @@ def write_datacard_fs(histograms, root_filename, output_dir, include_zx=True, au
                 out.append(f"{'QCDscale_ccH':<25}{'lnN':<8}" + "".join(f"{v:<12}" for v in cc).rstrip())
             continue
         out.append(l)
-        if tok and tok[0] == "QCDscale_qqZZ" and CFG.higgs_scale_norm:
+        if tok and tok[0] == "QCDscale_qqZZ" and (CFG.higgs_scale_norm or PDF_NORM):
             rows = {}
-            for p_, (name, val) in HIGGS_QCDSCALE.items():
+            for p_, (name, val) in (list(HIGGS_QCDSCALE.items()) if CFG.higgs_scale_norm else []) + (list(HIGGS_PDF.items()) if PDF_NORM else []):
                 if p_ in procs:
                     rows.setdefault(name, ["-"] * len(procs))[procs.index(p_)] = val
             for name, vals in rows.items():
@@ -966,6 +993,8 @@ def write_datacard_fs(histograms, root_filename, output_dir, include_zx=True, au
     open(path, "w").write("\n".join(out))
     if CFG.higgs_scale_norm:
         print(f"  datacard: Higgs QCDscale lnN rows added ({sorted(set(n for n, _ in HIGGS_QCDSCALE.values()))})")
+    if PDF_NORM:
+        print(f"  datacard: PDF+alphas lnN rows added ({sorted(set(n for n, _ in HIGGS_PDF.values()))})")
     print(f"  datacard: QCDscale_gg removed from Signal"
           + ("; QCDscale_ccH 0.973/1.044 added" if CFG.fs_prescribed == "shape" else "")
           + (f"; Signal pdf_gg -> pdf_cH {CFG.pdf_ch}" if CFG.pdf_ch else ""))
@@ -976,6 +1005,22 @@ dc_build_histograms_orig = dc.build_histograms
 dc_write_datacard_orig = dc.write_datacard
 if CFG.fs_prescribed != "none":
     dc.build_histograms = build_histograms_fs
+if ALPHAS_SCALE != 1.0:
+    _bh_before_alphas = dc.build_histograms
+
+    def build_histograms_alphas(*a, **k):
+        """HCZZ_ALPHAS_SCALE: every <proc>_lhe_alphaS{Up,Down} = nominal + ALPHAS_SCALE * (template - nominal), after the normalisation above."""
+        h, hv = _bh_before_alphas(*a, **k)
+        n = 0
+        for key in list(h):
+            for d in ("Up", "Down"):
+                if key.endswith(f"_lhe_alphaS{d}"):
+                    proc = key[: -len(f"_lhe_alphaS{d}")]
+                    if proc in h:
+                        h[key] = h[proc] + ALPHAS_SCALE * (h[key] - h[proc]); n += 1
+        print(f"  lhe_alphaS shifts scaled by {ALPHAS_SCALE} ({n} templates)")
+        return h, hv
+    dc.build_histograms = build_histograms_alphas
 if CFG.fs_prescribed != "none" or SIG4FS_SCALE:
     dc.write_datacard = write_datacard_fs
 

@@ -10,7 +10,7 @@ from analysis.corrections.pileup import add_pileup_weight
 from analysis.corrections.nnlops import add_nnlops_weight
 from analysis.corrections.lhepdf import add_lhepdf_weight
 from analysis.corrections.top_pt import add_top_pt_weight
-from analysis.corrections.higgs_hf import add_higgs_hf_weight
+from analysis.corrections.higgs_hf import add_higgs_hf_weight, add_higgs_hf_combined_weight
 from analysis.corrections.electron import ElectronWeights
 from analysis.corrections.hzz_electron import ElectronHZZWeights
 from analysis.corrections.jec import apply_jerc_corrections
@@ -476,6 +476,8 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
                     dataset=dataset,
                     shift=shift,
                 )
+                # 2026-12-02: higgs_HF (c or b GEN jet, lepton-cleaned, as HiggsDNA); higgs_plus_c kept for older cards
+                add_higgs_hf_combined_weight(events=pruned_ev, weights_container=weights_container, dataset=dataset, shift=shift)
     else:
         weights_container.add("weight", np.ones(len(pruned_ev)))
     return weights_container

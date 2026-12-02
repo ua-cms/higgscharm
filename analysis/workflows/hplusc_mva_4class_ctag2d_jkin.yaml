@@ -96,9 +96,6 @@ object_selection:
       - np.abs(events.Jet.eta) < 2.5
       - working_points.jet_id(events, year, 'tightlepveto')
       - delta_r_higher(events.Jet, objects['leptons'], 0.4)
-  # 2026-11-13 (user): dphi(jet, H) for ALL selected jets (leading = [0]), next to the c-jet version, for a later MVA input study
-  zzcandidate_jet_dphi_inclusive:
-    field: select_jet_dphi_inclusive
 
 event_selection:
   hlt_paths:
@@ -561,14 +558,6 @@ histogram_config:
       label: Subleading Jet HadronFlavour
       expression: ak.pad_none(objects['jets'], target=2)[:, 1].hadronFlavour
 
-    jets_h_dphi_inclusive:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 3.14159
-      label: $|\Delta \phi(\text{Jet}, H_{4\ell})|$
-      # 2026-11-13 (user): jet version of cjets_h_dphi_inclusive (same select_candidate_cjet_dphi on objects['jets'])
-      expression: np.abs(objects['zzcandidate_jet_dphi_inclusive'])
 
     # =========================================================================
     # Secondary Vertex observables

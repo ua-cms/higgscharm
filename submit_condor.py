@@ -191,6 +191,9 @@ if __name__ == "__main__":
             line = line.replace("JOBNUM_FILE", str(jobnum_file))
             line = line.replace("JOBFLAVOR", f'"{args.jobflavor}"')
             line = line.replace("MEMORY", args.memory)
+            # 2026-12-02: jobs get no environment from the submitting shell; pass HCZZ_OUTPUTS so submit.py writes the parquets where the chain reads them
+            if line.startswith("Queue") and os.environ.get("HCZZ_OUTPUTS"):
+                line = f'environment           = "HCZZ_OUTPUTS={os.environ["HCZZ_OUTPUTS"]}"\n\n' + line
             condor_file.write(line)
 
     if args.submit:

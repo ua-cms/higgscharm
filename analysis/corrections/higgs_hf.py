@@ -78,3 +78,36 @@ def add_higgs_hf_weight(
             )
     except Exception as exc:  # noqa: BLE001
         print(f"Failed to build Higgs+HF weight, skipping systematic: {exc}")
+
+
+def add_higgs_hf_combined_weight(events, weights_container, dataset, shift, pt_min=25.0, eta_max=2.5, rel_unc=0.5, lep_dr=0.4):
+    """2026-12-02 (user): higgs_HF = +-rel_unc on ggH/VBF events with >= 1 GEN jet of flavour c OR b (hadronFlavour 4 or 5), pT > pt_min,
+    |eta| < eta_max, after removing GEN jets within dR < lep_dr of prompt GEN leptons (electrons pT > 15 GeV |eta| < 2.5, muons pT > 10 GeV
+    |eta| < 2.4), as HiggsDNA get_genJets / Higgs_plus_HF_syst (there: photons and leptons). Without the cleaning a quarter of the ggH events
+    with a "c GEN jet" have it only because the jet overlaps a Z-decay lepton (2022postEE ggH: c 4.39% -> 3.14%, c or b 5.58% -> 4.29% of
+    events). Leptons: GenDressedLepton (prompt, dressed) if present, else status-1 GenPart e/mu. Nominal pass only, as higgs_plus_c."""
+    if not dataset.startswith(_HIGGS_PREFIXES):
+        return
+    if "GenJet" not in events.fields:
+        print("No GenJet in dataset, skip systematic: Higgs+HF (c or b)")
+        return
+    gj = events.GenJet
+    gj = gj[(gj.pt > pt_min) & (abs(gj.eta) < eta_max) & ((gj.hadronFlavour == 4) | (gj.hadronFlavour == 5))]
+    if "GenDressedLepton" in events.fields:
+        lep = events.GenDressedLepton
+    else:
+        gp = events.GenPart
+        lep = gp[(gp.status == 1) & ((abs(gp.pdgId) == 11) | (abs(gp.pdgId) == 13))]
+    alep = abs(lep.pdgId)
+    lep = lep[((alep == 11) & (lep.pt > 15.0) & (abs(lep.eta) < 2.5)) | ((alep == 13) & (lep.pt > 10.0) & (abs(lep.eta) < 2.4))]
+    pairs = ak.cartesian([gj, lep], nested=True)
+    deta = pairs["0"].eta - pairs["1"].eta
+    dphi = (pairs["0"].phi - pairs["1"].phi + np.pi) % (2 * np.pi) - np.pi
+    keep = ak.fill_none(ak.all(np.sqrt(deta ** 2 + dphi ** 2) > lep_dr, axis=-1), True)
+    has_hf = ak.to_numpy(ak.num(gj[keep], axis=1) > 0)
+    up = np.where(has_hf, 1.0 + rel_unc, 1.0)
+    down = np.where(has_hf, 1.0 - rel_unc, 1.0)
+    if shift is None:
+        weights_container.add(name="higgs_HF", weight=np.ones(len(events)), weightUp=up, weightDown=down)
+    else:
+        weights_container.add(name="higgs_HF", weight=np.ones(len(events)))

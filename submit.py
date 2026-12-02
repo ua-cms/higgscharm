@@ -1,3 +1,4 @@
+import os
 import json
 import argparse
 from pathlib import Path
@@ -84,17 +85,23 @@ if __name__ == "__main__":
         partition_fileset = json.load(f)
 
     # set output location (used when --output_format parquet)
-    output_location = f"root://eosuser.cern.ch//eos/user/{args.user[0]}/{args.user}/higgscharm_outputs/"
+    # 2026-12-02: HcZZ chain writes to $HCZZ_OUTPUTS (hczz_chain/config.sh, default /eos/user/s/snandaku/higgscharm/outputs); else the upstream default
+    _base = os.environ.get("HCZZ_OUTPUTS")
+    output_location = (f"root://eosuser.cern.ch/{_base.rstrip('/')}/" if _base
+                       else f"root://eosuser.cern.ch//eos/user/{args.user[0]}/{args.user}/higgscharm_outputs/")
 
     # Configure the Runner using coffea 2024+ API
     if args.executor == "futures":
         futures_run = processor.Runner(
-            executor=processor.FuturesExecutor(workers=4, compression=None, retries=6),
+            executor=processor.FuturesExecutor(workers=2, compression=None, retries=6),
             schema=NanoAODSchema,
-            # chunksize=100000,
+            # 2026-12-02: the chunks of the AFS (coffea 0.7) production the HcZZ k-fold MVA was trained on: chunksize 100000, NOT aligned to ROOT
+            # clusters. The k-fold fold of an event = md5(chunk file name) % 5, so other chunk boundaries would score events with a model that saw
+            # them (align_clusters=True gave 14/26 matching chunk ranges on 2022postEE ggH, this setting 26/26). 2 workers as the AFS jobs (4 ran out of memory in 4 GB)
+            chunksize=100000,
             savemetrics=False,
             xrootdtimeout=120,
-            align_clusters=True,
+            align_clusters=False,
             skipbadfiles=False,
         )
         # Execute processing job using the Runner instance
