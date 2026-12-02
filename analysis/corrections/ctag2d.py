@@ -247,6 +247,17 @@ def _category_np(cvsl, cvsb, era):
     return cat
 
 
+def jet_category(jets, era):
+    """Per-jet 2D c-tag category (jagged int, index into CATS: 0 = L0, 1-5 = C0-C4, 6-10 = B0-B4, -1 = undefined score), same
+    _category_np and era boundaries as the SF; PNet for 2022/23, UParTAK4 for 2024+. 2026-11-25: jet_ctag2d_cat output column
+    (selection by whole 2D categories, BTV convener: no 1D WP with the 2D SFs)."""
+    tagger = "UParTAK4" if era in UPART_ERAS else "PNet"
+    flat = ak.flatten(jets)
+    cvsl = ak.to_numpy(ak.fill_none(flat[f"btag{tagger}CvL"], np.nan)).astype(np.float64)
+    cvsb = ak.to_numpy(ak.fill_none(flat[f"btag{tagger}CvB"], np.nan)).astype(np.float64)
+    return ak.unflatten(_category_np(cvsl, cvsb, era), ak.num(jets))
+
+
 class CTag2DCorrector:
     """
     2D pseudo-continuous c-tag corrector, applied to every jet in `events.selected_jets`

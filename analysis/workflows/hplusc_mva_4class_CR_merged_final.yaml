@@ -1050,7 +1050,8 @@ histogram_config:
       start: 0
       stop: 3.14159
       label: $|\Delta\phi(\text{c-Jet}, H_{4\ell})|$ (3P1F)
-      expression: np.abs(objects['cjets'].phi - ak.firsts((objects['best_zllcandidate_3p1f'].z1.p4 + objects['best_zllcandidate_3p1f'].z2.p4).phi))
+      # 2026-11-26 (user): wrapped to [0, pi] like the SR input (select_candidate_cjet_dphi); the plain |phi_c - phi_4l| went up to 2 pi (~30 % of Z+X c-jet events above pi, out of the MVA training range)
+      expression: np.abs((objects['cjets'].phi - ak.firsts((objects['best_zllcandidate_3p1f'].z1.p4 + objects['best_zllcandidate_3p1f'].z2.p4).phi) + np.pi) % (2 * np.pi) - np.pi)
 
     # --- 2P2F: ZZ system kinematics ---
     eta_4l_2p2f:
@@ -1250,7 +1251,8 @@ histogram_config:
       start: 0
       stop: 3.14159
       label: $|\Delta\phi(\text{c-Jet}, H_{4\ell})|$ (2P2F)
-      expression: np.abs(objects['cjets'].phi - ak.firsts((objects['best_zllcandidate_2p2f'].z1.p4 + objects['best_zllcandidate_2p2f'].z2.p4).phi))
+      # 2026-11-26 (user): wrapped to [0, pi] like the SR input (select_candidate_cjet_dphi); the plain |phi_c - phi_4l| went up to 2 pi (~30 % of Z+X c-jet events above pi, out of the MVA training range)
+      expression: np.abs((objects['cjets'].phi - ak.firsts((objects['best_zllcandidate_2p2f'].z1.p4 + objects['best_zllcandidate_2p2f'].z2.p4).phi) + np.pi) % (2 * np.pi) - np.pi)
 
   layout:
     # ---- 3P1F groups (kept <=6-7 axes each to avoid bincount overflow) ----

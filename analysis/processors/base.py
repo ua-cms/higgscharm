@@ -2,6 +2,9 @@ import warnings
 from urllib.parse import quote
 import numpy as np
 from analysis.corrections.zz_kfactor import lhe_four_lepton  # 2026-11-03: LHE m4l columns
+from analysis.corrections.lhepdf import lhepdf_eigen_ratios  # 2026-11-26: PDF eigenvector columns lhepdf_eig001..100
+from analysis.corrections.hb_syst_transfer import is_old_hplusbottom
+from analysis.corrections.ctag2d import jet_category as ctag2d_jet_category  # 2026-11-25: jet_ctag2d_cat output column (2D c-tag category per jet)
 import awkward as ak
 from copy import deepcopy
 from coffea import processor
@@ -224,6 +227,19 @@ class BaseProcessor(processor.ProcessorABC):
             dataset=events.metadata["dataset"],
             workflow_config=self.workflow_config,
         )
+        # 2026-11-25: "shifts_nominal_only" in corrections.objects keeps only the nominal entry of the jec_shifts branch (same nominal jets/leptons as the shift production, which differs from the plain "jec" path in 2022/23), no shift dirs; for nominal-only training productions (tagranknom workflows)
+        if "shifts_nominal_only" in (self.workflow_config.corrections_config.get("objects") or []):
+            shifts = shifts[:1]
+
+        # 2026-11-26: 100 Hessian PDF eigenvector ratios w_k/w_0 (float32, nominal pass only) for the builder's per-bin Hessian (HCZZ_PDF_EIG=1; the per-event lhe_pdf weight overestimates the PDF uncertainty, see lhepdf.lhepdf_eigen_ratios)
+        self.pdf_eig = None
+        dataset_name = events.metadata["dataset"]
+        if (
+            self.is_mc
+            and (self.workflow_config.corrections_config.get("event_weights") or {}).get("lhepdfWeight")
+            and not is_old_hplusbottom(dataset_name)
+        ):
+            self.pdf_eig = lhepdf_eigen_ratios(vetoed_events)
 
         self.n_genc = None
         self.n_genb = None
@@ -379,6 +395,9 @@ class BaseProcessor(processor.ProcessorABC):
                         variables_map["lhe_m4l"] = self.lhe4l[0][mask_np]
                         variables_map["lhe_4l_sameflavour"] = self.lhe4l[1][mask_np]
                         variables_map["lhe_abscosthetastar"] = self.lhe4l[2][mask_np]  # -1 if no OSSF pairing
+                    if self.pdf_eig is not None and shift is None:
+                        for k in range(self.pdf_eig.shape[1]):
+                            variables_map[f"lhepdf_eig{k + 1:03d}"] = self.pdf_eig[mask_np, k]
                     dump_parquet(
                         events=events,
                         weights_container=weights_container,

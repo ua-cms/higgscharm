@@ -116,3 +116,24 @@ def add_lhepdf_weight(events, weights_container, shift):
             weightUp=w_up_total,
             weightDown=w_down_total,
         )
+
+
+def lhepdf_eigen_ratios(events):
+    """2026-11-26: per-event ratios r_k = w_k / w_0 of the 100 Hessian eigenvector members (mem 1-100 of
+    NNPDF31_nnlo_as_0118_mc_hessian_pdfas, LHA 325300-325402), float32 array (n_events, 100), or None if the
+    sample has no 101/103-member LHEPdfWeight. Stored as parquet columns lhepdf_eig001..100 (base.py) so the
+    datacard builder can do the Hessian prescription on the YIELD of every bin, delta_b = sqrt(sum_k (H_k,b -
+    H_0,b)^2) (sum over events first, then quadrature over eigenvectors). The per-event lhe_pdf weight above takes
+    the quadrature per event and then sums over events, which is >= the Hessian value (no cancellation between
+    events): 2022postEE NanoAOD, >= 1 jet & >= 4 leptons: VBF 7.05% vs 0.84%, ZH 5.22 vs 1.15, qqZZ 4.22 vs 0.71,
+    ggH 1.77 vs 1.23 (Notes/hczz-2026-11-25-session.md section 14). lhe_pdf is kept for older-production
+    compatibility; HCZZ_PDF_EIG=1 in the builder uses these columns instead."""
+    if "LHEPdfWeight" not in events.fields:
+        return None
+    w = events.LHEPdfWeight
+    n = ak.num(w)
+    if not (ak.all(n == 103) or ak.all(n == 101)):
+        return None
+    w = ak.to_numpy(ak.pad_none(w, 101, clip=True)[:, :101]).astype(np.float64)
+    w0 = w[:, :1]
+    return np.divide(w[:, 1:101], w0, out=np.ones_like(w[:, 1:101]), where=w0 != 0).astype(np.float32)
