@@ -44,12 +44,14 @@ source /cvmfs/sft.cern.ch/lcg/views/LCG_105/x86_64-el9-gcc13-opt/setup.sh
 (2022–2024)** (68% band 170.8–389.9 combined). It supersedes the 11-24 nominal (447.5 / 282.0 / 234.5), which used the BTV 1D Loose c-jet:
 BTV allows no 1D WP together with the 2D c-tag categories/SFs, so the final selection has **≥ 1 jet and no c-tag WP**.
 
-- **Production:** `hplusc_mva_4class_ctag2d_jkin_{bkg,fschad,hb}` (earlier name `..._tagrank_*`, used for the EOS production) (= the `_final_*` workflows below without the Loose c-jet, ≥ 1 jet,
-  no c-jet selection or ordering: `cjets` = all jets in pT order; 2D c-tag category column, Hessian PDF eigenvector columns
-  `lhepdf_eig001..100`); `hplusc_mva_4class_CR_merged_final` for Z+X. MVA training rows from the nominal-only `..._jkinnom_*` twins (no shift dirs; earlier `..._tagranknom_*`).
+- **Production:** one workflow `hplusc_mva_4class_ctag2d_jkin` for backgrounds, H+c signal and H+b, all eras (the EOS production of the result has the same content in `..._tagrank_{bkg,fschad,hb}`) (= the `_final_*` workflows below without the Loose c-jet, ≥ 1 jet,
+  no c-jet object, jets in pT order; 2D c-tag category column, Hessian PDF eigenvector columns
+  `lhepdf_eig001..100`); `hplusc_mva_4class_CR_merged_final` for Z+X. MVA training rows from the nominal-only `..._jkinnom` (no shift dirs; earlier `..._tagranknom_*`) plus `..._jkin_trainonly` (extra CJLST gg→ZZ, training only).
 - **MVA:** `kf_dd_jkin_h128l3_trpt` (registry default; `models/kf_dd_jkin_h128l3_trpt/`: 5 fold models + training config): 66 inputs,
   no c-jet inputs, the first 3 jets in exact pT order with |Δφ|, |Δη| to the 4ℓ system, MLP 128×3, DisCo λ 1.42; held-out D_κ AUC
-  0.782 (2022/23) / 0.788 (2024), no m4ℓ sculpting (R 1.01–1.02). Rows `hczz_chain/training/kfold_jkin_rows.sh`, training `train_kfold_jkin.sh`.
+  0.782 (2022/23) / 0.788 (2024), no m4ℓ sculpting (R 1.01–1.02). Rows `hczz_chain/training/kfold_jkin_rows.sh`, training `train_kfold_jkin.sh`; training code: CERN GitLab `gitlab.cern.ch/snandaku/b-hive`, branch `HcZZ-mva-2026-10`.
+- **Scoring with the nominal model** (conda env `b_hive_new`): `python3 analysis/postprocess/run_mva_postprocess.py --input-dir <outputs>/hplusc_mva_4class_ctag2d_jkin --output-dir <outputs>/hplusc_mva_4class_ctag2d_jkin_scored_kf_dd_jkin_h128l3_trpt --model-name kf_dd_jkin_h128l3_trpt --era <era> --no-mass-window --no-histograms --workers 8`
+  (in the chain: `hczz_chain/run.sh score <era> bkg`). Config and the 5 fold models come from `models/registry.yaml` (md5-checked); every parquet chunk is scored by the fold model that did not train on it; the jet order (`ptsort`) is taken from the registry; the decay angles and jet–4ℓ kinematics are computed by the scorer.
 - **Cards:** as below plus the final switches in [`hczz_chain/final_jkin.env`](hczz_chain/final_jkin.env): Hessian PDF per bin
   (`HCZZ_PDF_EIG`), new 2D c-tag SFs `_202610` split by source with Livio's rules (`HCZZ_CTAG2D_SF`, `_CTAG_RENORM`, `_CTAG_DROP_L0`,
   `_CTAG_L0_PROP`), LUM POG Run-3 lumi (`HCZZ_LUMI_RUN3`), asymmetric qqZZ scale, stitched H+b without the official bbH, ≥ 1-jet SR and Z+X.

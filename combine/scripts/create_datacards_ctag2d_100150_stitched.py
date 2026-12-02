@@ -250,7 +250,11 @@ if CFG.eras:
     print(f"eras restricted to {dc.ERAS} ({dc.TOTAL_LUMI_PB:.1f} pb^-1)")
 PREVETO_4FS = json.load(open(CFG.preveto_genc_4fs)) if CFG.preveto_genc_4fs else None
 # the fschad productions (4FS 10-02, new 3FS 10-07) carry the muon ID SF in their weights
-SIG_MUSF_IN_WEIGHTS = CFG.signal_mode == "4fs_rw" or "fschad" in os.path.basename(CFG.fs_scored_dir.rstrip("/"))
+# 2026-12-02: productions with the HZZ lepton SFs in weight_nominal: the fschad signal workflows and the merged final workflow hplusc_mva_4class_ctag2d_jkin
+# (one dir for backgrounds + signal + H+b); HCZZ_SIG_MUSF_IN_WEIGHTS=1 forces it for any other dir name
+_FS_DIR = os.path.basename(CFG.fs_scored_dir.rstrip("/"))
+SIG_MUSF_IN_WEIGHTS = (CFG.signal_mode == "4fs_rw" or "fschad" in _FS_DIR or _FS_DIR.startswith("hplusc_mva_4class_ctag2d_jkin")
+                       or os.environ.get("HCZZ_SIG_MUSF_IN_WEIGHTS") == "1")
 
 # --- 4fs_rw: stitching by reweighting the 4FS sample (2026-10-02) -------------------------
 # The weights (stitch_weights.py) assume the 4FS sample is normalised to the XSDB 4FS FxFx

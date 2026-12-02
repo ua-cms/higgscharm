@@ -58,6 +58,10 @@ NIN = _n_inputs(CFG)   # inputs per extracted row (cjdphi: dd_both 63, jkin 62, 
 NTR = _n_inputs(TRAIN_CFG) if ROW_RECIPE else NIN - len(DROP_COLS)   # model inputs after compose (2026-11-28: jlite* = training config size)
 # 2026-12-02: nominal-only training production = hplusc_mva_4class_ctag2d_jkinnom_* (the nominal model was built from the same workflows under their earlier name ..._tagranknom_*: HCZZ_WF_TRAIN=hplusc_mva_4class_ctag2d_tagranknom)
 WF_TRAIN = os.environ.get("HCZZ_WF_TRAIN", "hplusc_mva_4class_ctag2d_jkinnom")
+# merged workflow (default): backgrounds, H+c signal and H+b in one dir, extra gg->ZZ in hplusc_mva_4class_ctag2d_jkin_trainonly; the split production
+# of the nominal model (..._tagranknom) has them in <WF_TRAIN>_{bkg,fschad,hb,trainonly}
+SPLIT = WF_TRAIN.endswith("tagranknom")
+WF_BKG, WF_SIG = (f"{WF_TRAIN}_bkg", f"{WF_TRAIN}_fschad") if SPLIT else (WF_TRAIN, WF_TRAIN)
 CFG_KF = TRAIN_CFG + "_kfold"
 ORDER = os.environ.get("HCZZ_JET_ORDER")
 assert ORDER in ("pt", "tag", "ptsort"), "set HCZZ_JET_ORDER=pt|tag|ptsort"   # 2026-11-27: ptsort = exact pT re-sort (mva_inference.reorder_jets_by_pt), jkin recipe
@@ -97,7 +101,7 @@ PROC = {"ZZto4L": 0, "ggZZ": 1, "Signal4FS": 2, "Signal3FS": 3, "ggH": 4, "VBF":
 # sum(weight_nominal of the selected window events), sigma_after_S / sumw_all from the stitched cards' hb_stitch_summary.json (HB_SUMMARY). pooled = old behaviour.
 HB_TRAIN = os.environ.get("HCZZ_HB_TRAIN", "stitched" if RECIPE != "cjdphi" else "pooled")
 assert HB_TRAIN in ("pooled", "stitched"), HB_TRAIN
-HB_WF = f"{WF_TRAIN}_hb"
+HB_WF = f"{WF_TRAIN}_hb" if SPLIT else WF_TRAIN
 _HBS = "/eos/user/s/snandaku/Analysis/hczz_chain_run_tagrank_pt/cards/kf_dd_cjdphi_h128l3_trpt_k040_015_045"
 HB_SUMMARY = {"2223": f"{_HBS}/2223_hbst/card_b0p1r0p5cat40/hb_stitch_summary.json", "2024": f"{_HBS}/2024_kappa_hbst/card_b0p1r0p5cat40/hb_stitch_summary.json"}
 
@@ -123,7 +127,7 @@ SAMPLES = [  # (process, class, prefixes)
 # card yields of the n2 2022/23 and 2024 binned cat40 cards (Other Higgs processes), for the sqrt mix
 CARD = {"VBF": 4.6665 + 7.7321, "WH": 0.6629 + 0.9106 + 1.1017 + 1.5053, "ZH": 1.3972 + 2.3493, "ttH": 0.9960 + 1.5095}  # 2022/23 + 2024
 F_WH, F_HB = 0.25, 0.10   # 2026-11-14 (user): WH 25% of Other Higgs, no 600k minimum (was OH_MIN 600000, ggH >= 50%)
-TRAINONLY_WF = f"{WF_TRAIN}_trainonly"
+TRAINONLY_WF = f"{WF_TRAIN}_trainonly" if SPLIT else "hplusc_mva_4class_ctag2d_jkin_trainonly"
 
 
 def chunk_fold(name):
@@ -139,7 +143,7 @@ def sample_base(d):
 def inputs(era):
     """[(parquet, process, class, n_genc10 selector or None)] of an era."""
     out = []
-    for d in sorted(glob.glob(f"{O}/{WF_TRAIN}_bkg/{era}/*")):
+    for d in sorted(glob.glob(f"{O}/{WF_BKG}/{era}/*")):
         s = sample_base(d)
         for proc, cls, pre in SAMPLES:
             if s.startswith(pre):
@@ -148,9 +152,9 @@ def inputs(era):
                 out += [(f, proc, cls, None) for f in sorted(glob.glob(f"{d}/base/*.parquet"))]
                 break
         else:
-            if era not in ERAS_2223 and s.startswith("HPlusCharm"):   # 2024+: 4FS piece of the stitching (2026-11-16, was all events)
+            if (era not in ERAS_2223 or not SPLIT) and s.startswith("HPlusCharm"):   # 2024+: 4FS piece of the stitching (2026-11-16, was all events)
                 out += [(f, "Signal4FS", "Signal", "eq0") for f in sorted(glob.glob(f"{d}/base/*.parquet"))]
-            elif era not in ERAS_2223 and s.startswith("Stitch3FS_cH_"):   # 2024+: 3FS piece (Stitch3FS_cH_2024, _ext1_2024)
+            elif (era not in ERAS_2223 or not SPLIT) and s.startswith("Stitch3FS_cH_"):   # 2024+: 3FS piece (Stitch3FS_cH_2024, _ext1_2024)
                 out += [(f, "Signal3FS", "Signal", "ge1") for f in sorted(glob.glob(f"{d}/base/*.parquet"))]
     for d in sorted(glob.glob(f"{O}/{TRAINONLY_WF}/{era}/*")):   # training-only extra MC (fold = -1)
         s = sample_base(d)
@@ -165,8 +169,8 @@ def inputs(era):
                 out += [(f, "HB", "Other_Higgs", "b0") for f in sorted(glob.glob(f"{d}/base/*.parquet"))]
             elif pc == "4FS":
                 out += [(f, "HB4", "Other_Higgs", "b1") for f in sorted(glob.glob(f"{d}/base/*.parquet"))]
-    if era in ERAS_2223:  # card stitching from the signal production
-        for d in sorted(glob.glob(f"{O}/{WF_TRAIN}_fschad/{era}/*")):
+    if era in ERAS_2223 and SPLIT:  # card stitching from the separate signal production (merged workflow: read above, as 2024)
+        for d in sorted(glob.glob(f"{O}/{WF_SIG}/{era}/*")):
             s = sample_base(d)
             if s.startswith("Stitch3FS"):
                 out += [(f, "Signal3FS", "Signal", "ge1") for f in sorted(glob.glob(f"{d}/base/*.parquet"))]

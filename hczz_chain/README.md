@@ -20,19 +20,19 @@ r < 411.5 (2022+2023), 327.5 (2024), 253.5 (2022–2024), expected, blind; model
 (equal to the env of the DAG that made the result, ~/condor_hczz_chain/final_jkin_2026_11_28/lim/env.txt).
 ```bash
 set -a; source hczz_chain/final_jkin.env; set +a
-# production (jkin workflows; MC of the final production, see "1. Parquet production" for data/CR): HCZZ_WF_SR/SIG/HB/CR are taken from the env
+# production (the jkin workflow; MC of the final production, see "1. Parquet production" for data/CR): HCZZ_WF_SR/SIG/HB/CR are taken from the env
 for e in 2022preEE 2022postEE 2023preBPix 2023postBPix 2024; do hczz_chain/run.sh produce $e all --submit; done
-# (only to retrain) nominal-only training production hplusc_mva_4class_ctag2d_jkinnom_* (= jkin_* without shift dirs), then rows + 5 GPU trainings + registration:
+# (only to retrain) nominal-only training production hplusc_mva_4class_ctag2d_jkinnom (= jkin without shift dirs) + hplusc_mva_4class_ctag2d_jkin_trainonly, then rows + 5 GPU trainings + registration:
 #   hczz_chain/training/kfold_jkin_rows.sh extract <era> (x5); kfold_jkin_rows.sh compose; train_kfold_jkin.sh <k> jkin (k = 0..4); register_tagrank.py jkin
 HCZZ_IMPACTS=1 hczz_chain/make_dag.sh all     # 2024 background scoring split per dataset (HCZZ_SPLIT_2024=1, the production must be on disk)
 cd ~/condor_hczz_chain/$(basename $HCZZ_RUN) && condor_submit_dag chain.dag
 ```
 Card building with all shift dirs takes 17 h (2022/23) and 26 h (2024), so the card nodes run in `nextweek`. Impacts (`run.sh impacts
 2223|2024|comb`, `tools/impacts.sh`): Asimov at the expected limit, robustFit, `$HCZZ_RUN/impacts/<model>_<kappa>/<period>/`.
-`jkin_*` = full production with every shift dir (scored, cards); `jkinnom_*` = the same with `shifts_nominal_only` (nominal events only, for the MVA training rows; same chunk names, so the same folds). The result was made with these workflows under their earlier names `..._tagrank_*` / `..._tagranknom_*` (EOS production and scored dirs keep those names). No b+c ordering anywhere: the MVA reads the first 3 jets in exact pT order (`HCZZ_JET_ORDER=ptsort`) and their 2D c-tag categories; Z+X CR jets as stored (`HCZZ_ZX_TAGRANK=0`).
+`hplusc_mva_4class_ctag2d_jkin` = one production for backgrounds, H+c signal and H+b, every shift dir (scored, cards); `..._jkinnom` = the same with `shifts_nominal_only` (nominal events only, for the MVA training rows; same chunk names, so the same folds); `..._jkin_trainonly` = extra gg→ZZ for the training only. Signal and H+b are found by sample name, so the chain scores the one directory once. The result was made with the same content split into `..._tagrank_{bkg,fschad,hb}` / `..._tagranknom_*` (EOS production and scored dirs keep those names). No b+c ordering anywhere: the MVA reads the first 3 jets in exact pT order (`HCZZ_JET_ORDER=ptsort`) and their 2D c-tag categories; Z+X CR jets as stored (`HCZZ_ZX_TAGRANK=0`).
 
 ## End to end: every command, from a fresh checkout to the limits
-Everything below is what produced the 2026-11 nominal (2022/23 r < 448.0, model `kf_dd_cjdphi_h128l3_3fs24`). Steps 0–3 and 7
+The steps below are the general chain; they produced the earlier 2026-11 nominal (2022/23 r < 448.0, model `kf_dd_cjdphi_h128l3_3fs24`). For the final result run the same steps with `final_jkin.env` (workflow, model and switches above). Steps 0–3 and 7
 run on lxplus (AlmaLinux 9); steps 4–6 are HTCondor jobs. Paths are the defaults of `config.sh`; override any `HCZZ_*`
 with `export` before sourcing it (e.g. a new `HCZZ_RUN` for a fresh run directory).
 

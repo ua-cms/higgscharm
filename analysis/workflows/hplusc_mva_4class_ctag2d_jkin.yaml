@@ -1,82 +1,10 @@
-# 2026-12-02: FINAL production of the HcZZ result (model kf_dd_jkin_h128l3_trpt) — nominal-only training twin; renamed from hplusc_mva_4class_ctag2d_tagranknom_fschad (the existing EOS production and scored dirs carry that name, same content up to the cjets_* order): no c-tag WP, >= 1 jet, jets in pT order (no b+c ordering), jet_ctag2d_cat column, lhepdf_eig columns
-# 2026-11-25 (user: train pT-ordered vs b+c-ordered first 3 jets, nominal MC only): = hplusc_mva_4class_ctag2d_jkin_fschad.yaml (byte copy below) + corrections.objects shifts_nominal_only (base.py keeps only the nominal pass of jec_shifts: same nominal jets as the shift production; the plain 'jec' path gives different 2022/23 jets), no shift dirs; own output dir
-# 2026-11-25 (user: c-jet ranking as H+c -> gamma gamma): = hplusc_mva_4class_ctag2d_final_fschad.yaml (byte copy below) except: no BTV 1D Loose c-tag WP (BTV convener: no 1D WP with the 2D categories/SFs), event selection >= 1 selected jet instead of >= 1 Loose c-jet, cjets = all selected jets in pT order (2026-12-02: the b+c ordering of 11-25 removed, user), extra column jet_ctag2d_cat (2D c-tag category per jet); own output dir. Notes/hczz-2026-11-25-session.md
-# 2026-11-09: = hplusc_mva_4class_ctag2d_lepsf_fschad.yaml (byte copy below), own output dir for the full 2022-2026 chain with the final code
-# (CJLST alignment, HZZ lepton SFs 2022-2026, Run-3 ZZ k-factors + variations, H+b syst transfer). second-brain memory hczz_full_chain_2026_11_09.
-# 2026-11-03 (hczz lepsf): = hplusc_mva_4class_ctag2d_lepss_fschad.yaml + hzz_leptons, zz_kfactors, jes_regrouped
-# (as hplusc_mva_4class_ctag2d_lepsf_bkg.yaml). The builder's SIG_MUSF_IN_WEIGHTS needs 'fschad' in the scored dir name.
-# 2026-10-30: hplusc_mva_4class_ctag2d_lepss_fschad = byte copy of hplusc_mva_4class_ctag2d_jecshifts_fschad.yaml, own output dir for the full reprocessing with the
-# corrected lepton scale/smearing (MUO 2026-04-28 jsons + deterministic RandomSmearing, stat+syst shifts;
-# electron window removed; new CMS_scale_e/CMS_res_e shifts). See second-brain Notes 2026-10-30.
-# FS c-hadron rerun of hplusc_mva_4class_ctag2d_jecshifts_fs.yaml (added 2026-10-02): identical settings,
-# separate output dir so the 4FS signal rerun with the GEN c-hadron columns (gen_chad1_pt, n_chad5,
-# n_chad10, sumw_chad*) and the restored muon ID SF block does not overwrite the 09-27 _fs production
-# (used by fs_scored_v1 / the 09-29+ stitched cards) in place. Delete the old one once this is validated.
-# See second-brain Notes/hczz-fs-3fs-gridpack-mismatch-2026-10-02.md.
-#
-# FS-stitching copy of hplusc_mva_4class_ctag2d_jecshifts.yaml (added 2026-09-27): identical settings,
-# separate output dir so the 4FS signal rerun (for n_genc10 + genc-split sumw) doesn't overwrite
-# the existing jecshifts production parquets in place.
-#
-# H+c MVA workflow with 4-class classification -- ctag2d + JES/JER SHIFT VARIANT
-#
-# Byte-identical to hplusc_mva_4class_ctag2d.yaml except corrections.objects:
-# "jec" -> "jec_shifts". Created 2026-08-18 to produce the JES/JER shift
-# templates needed for the CMS_scale_j_<year>/CMS_res_j_<year> systematics
-# (Total JES + JER, 2 nuisances -- the simpler of two schemes considered; the
-# alternative, an 11-source Regrouped JES split matching Felix Heyen's thesis,
-# needs a Regrouped JEC file this repo doesn't have, deferred).
-#
-# "jec_shifts" makes object_corrector_manager (analysis/corrections/
-# correction_manager.py) return a list of (Jet/MET collections, shift_name)
-# tuples instead of applying nominal-only corrections in place; base.py's
-# process() then reruns the FULL selection/weight/output block once per shift,
-# writing each non-nominal shift's parquet output to its own
-# <workflow>/<year>/<dataset>/<category>/<shift_name>/ subdirectory ("shift
-# directories"). Nominal output is unaffected -- same location/columns as the
-# plain hplusc_mva_4class_ctag2d.yaml workflow. See analysis/corrections/jerc.py
-# (apply_jerc_shifts, added 2026-08-18) and second-brain
-# Tasks/HcZZ-fake-rate.md for the full writeup.
-#
-# IMPORTANT: every jet-dependent MVA feature changes under these shifts, so
-# each shift's output needs its OWN MVA inference pass afterward -- do not
-# reuse nominal scores against shifted kinematics.
-#
-# --- Original ctag2d-variant header, still accurate for everything else below ---
-# Byte-identical to hplusc_mva_4class.yaml except event_weights: swaps the 1D
-# fixed-WP CTagCorrector (`ctagging: [wp: loose]`) for the 2D pseudo-continuous
-# CTag2DCorrector (`ctagging_2d: true`). Created 2026-08-14 to compare yields
-# side-by-side before deciding whether ctag2d replaces the production 1D
-# corrector outright. See README_HcZZ.md "Open items" and second-brain memory
-# hczz_pnet_ctag_sf_migration. The `cjets` OBJECT SELECTION cut (event-level
-# `atleast_one_cjet`, still `working_points.jet_ctagging(events, 'loose', year)`
-# below) is UNCHANGED -- only the SF weighting scheme differs between this file
-# and production. Do not promote to production by renaming; keep both while
-# comparing.
-#
-# This workflow extends hplusc to output all features needed for MVA training
-# and inference. MVA inference is performed in post-processing using b-hive.
-#
-# 4-class MVA classification:
-#   Class 0: qqZZ       - qq→ZZ continuum background
-#   Class 1: ggZZ       - gg→ZZ continuum background
-#   Class 2: Signal     - H+c signal (target)
-#   Class 3: Other_Higgs - Combined: HPlusB + ggH + Other backgrounds
-#
-# b-hive configuration paths (set via environment or command line):
-#   --bhive-config /eos/user/s/snandaku/b-hive_ttcc/config/<4class_config>.yml
-#   --bhive-model /eos/user/s/snandaku/b-hive_ttcc/output/.../best_model.pt
-#
-# Usage:
-#   python runner.py -w hplusc_mva_4class_ctag2d -y 2022postEE -o parquet
-#   python run_postprocess.py -w hplusc_mva_4class_ctag2d -y 2022postEE --mva-inference
-#
-# Class mapping from 5-class to 4-class:
-#   qqgg_toZZ -> split into qqZZ (0) and ggZZ (1)
-#   Signal    -> Signal (2)
-#   HPlusB    -> Other_Higgs (3)
-#   ggH       -> Other_Higgs (3)
-#   Other     -> Other_Higgs (3)
+# HcZZ final production: result of 2026-12-01 (expected r < 411.5 / 327.5 / 253.5 for 2022+23 / 2024 / combined), MVA kf_dd_jkin_h128l3_trpt.
+# One workflow for every sample (backgrounds, H+c signal 4FS + 3FS, H+b 5FS + 4FS; 2022-2024), as 2024 already was; samples: hczz_chain/datasets.yaml. Training: hplusc_mva_4class_ctag2d_jkinnom (same, nominal only) + hplusc_mva_4class_ctag2d_jkin_trainonly (extra gg->ZZ, training only).
+# Selection: trigger, golden JSON, good vertex, ZZ->4l best candidate, >= 1 jet (pT > 20 GeV, |eta| < 2.5, tightLepVeto ID, dR(jet, lepton) > 0.4); no c-tag WP and no c-jet object; jets in pT order; per-jet 2D c-tag category jet_ctag2d_cat.
+# Corrections: JEC/JER (jec_shifts, 11 regrouped JES sources) with jet veto maps and muon/electron scale+smearing, every JES/JER/lepton scale/resolution shift in its own output subdir <dataset>/base/<shift>/.
+# Event weights: generator, pileup, parton shower, LHE scale + PDF (+ lhepdf_eig001..100 eigenvector columns), NNLOPS, Higgs HF, HZZ lepton SFs (4 best-candidate leptons), Run-3 ZZ k-factors, 2D c-tag SF.
+# MVA: not run here; analysis/postprocess/run_mva_postprocess.py --model-name kf_dd_jkin_h128l3_trpt scores the parquets out-of-fold (decay angles and jet-4l kinematics computed there); classes qqZZ, ggZZ, Signal (H+c), Other_Higgs.
+# Earlier names: hplusc_mva_4class_ctag2d_tagrank_{bkg,fschad,hb} (the EOS production of the result, same content split into three output dirs; it also had b+c-sorted cjets_* columns, which the MVA does not use).
 
 datasets:
   data:
@@ -168,27 +96,9 @@ object_selection:
       - np.abs(events.Jet.eta) < 2.5
       - working_points.jet_id(events, year, 'tightlepveto')
       - delta_r_higher(events.Jet, objects['leptons'], 0.4)
-  # 2026-12-02 (user: final = jkin, no b+c ordering, 3 jets, no c-jet selection except the 2D categories): cjets = the selected jets above (pT order, no c-tag WP); the jkin MVA reads only jet_* (first 3 in pT order) and the 2D-category one-hots; cjets_* kept for the column layout (n_cjet = number of jets)
-  cjets:
-    field: events.Jet
-    cuts:
-      - events.Jet.pt > 20
-      - np.abs(events.Jet.eta) < 2.5
-      - working_points.jet_id(events, year, 'tightlepveto')
-      - delta_r_higher(events.Jet, objects['leptons'], 0.4)
-  zzcandidate_cjet_dphi_inclusive:
-    field: select_dphi_inclusive
   # 2026-11-13 (user): dphi(jet, H) for ALL selected jets (leading = [0]), next to the c-jet version, for a later MVA input study
   zzcandidate_jet_dphi_inclusive:
     field: select_jet_dphi_inclusive
-  zzcandidate_cjet_dphi_4e:
-    field: select_dphi_4e
-  zzcandidate_cjet_dphi_4mu:
-    field: select_dphi_4mu
-  zzcandidate_cjet_dphi_2mu2e:
-    field: select_dphi_2mu2e
-  zzcandidate_cjet_dphi_2e2mu:
-    field: select_dphi_2e2mu
 
 event_selection:
   hlt_paths:
@@ -214,9 +124,8 @@ event_selection:
 
 corrections:
   objects:
-    - shifts_nominal_only
     - jec_shifts
-    # 2026-11-03: JME Regrouped JES sources (11 per era) + JER per era
+    # 2026-11-03: JME Regrouped JES sources (11 per era) + JER per era instead of Total JES + JER per year
     - jes_regrouped
     - jet_vetomaps
     - muon_ss
@@ -231,8 +140,8 @@ corrections:
     higgsHFWeight: true
     # muon ID SF, as hplusc_mva_4class_ctag2d.yaml (block added there 2026-08-21 but
     # never copied here; restored 2026-10-02, see memory hczz_jecshifts_no_muon_sf)
-    # 2026-11-03: HZZ lepton SFs on the 4 candidate leptons (corrections/hzz_lepton.py) replace the POG muon
-    # loose-ID SF and the EGM electron reco SF on every lepton; zz_kfactors is a no-op for the signal samples
+    # 2026-11-03: HZZ lepton SFs on the 4 candidate leptons (corrections/hzz_lepton.py) replace the
+    # POG muon loose-ID SF and the EGM electron reco SF, which were applied to every lepton in the event
     muon:
       - id: false
       - iso: false
@@ -242,6 +151,7 @@ corrections:
       - reco: false
       - trigger: false
     hzz_leptons: true
+    # 2026-11-03: m(ZZ)-dependent gg->ZZ NNLO and qq->ZZ NNLO/NLO QCD k-factors (corrections/zz_kfactor.py)
     zz_kfactors: true
     ctagging_2d: true
 
@@ -651,99 +561,6 @@ histogram_config:
       label: Subleading Jet HadronFlavour
       expression: ak.pad_none(objects['jets'], target=2)[:, 1].hadronFlavour
 
-    # =========================================================================
-    # c-jet observables
-    # =========================================================================
-    n_cjet:
-      type: Integer
-      start: 0
-      stop: 14
-      label: c-Jet Multiplicity
-      expression: ak.num(objects['cjets'])
-    cjets_multiplicity:
-      type: Integer
-      start: 0
-      stop: 14
-      label: c-Jet Multiplicity
-      expression: ak.num(objects['cjets'])
-    cjet_HT:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1000
-      label: $H_T$ (c-Jets) [GeV]
-      expression: ak.sum(objects['cjets'].pt, axis=1)
-    cjets_pt:
-      type: Regular
-      bins: 50
-      start: 20
-      stop: 500
-      label: c-Jet $p_T$ [GeV]
-      expression: objects['cjets'].pt
-    cjets_eta:
-      type: Regular
-      bins: 50
-      start: -2.5
-      stop: 2.5
-      label: c-Jet $\eta$
-      expression: objects['cjets'].eta
-    cjets_phi:
-      type: Regular
-      bins: 50
-      start: -3.14159
-      stop: 3.14159
-      label: c-Jet $\phi$
-      expression: objects['cjets'].phi
-    cjets_mass:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 100
-      label: c-Jet mass [GeV]
-      expression: objects['cjets'].mass
-    cjets_btagPNetB:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1
-      label: c-Jets PNet B
-      expression: objects['cjets'].btagPNetB
-    cjets_btagPNetCvL:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1
-      label: c-Jets PNet CvL
-      expression: objects['cjets'].btagPNetCvL
-    cjets_btagPNetCvB:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1
-      label: c-Jets PNet CvB
-      expression: objects['cjets'].btagPNetCvB
-    cjets_btagPNetQvG:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1
-      label: c-Jets PNet QvG
-      expression: objects['cjets'].btagPNetQvG
-    cjets_hadronFlavour:
-      type: IntCategory
-      categories:
-        - 0
-        - 4
-        - 5
-      label: c-Jets HadronFlavour
-      expression: objects['cjets'].hadronFlavour
-    cjets_h_dphi_inclusive:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 3.14159
-      label: $|\Delta \phi(\text{c-Jet}, H_{4\ell})|$
-      expression: np.abs(objects['zzcandidate_cjet_dphi_inclusive'])
     jets_h_dphi_inclusive:
       type: Regular
       bins: 50
@@ -1008,11 +825,6 @@ histogram_config:
       - subleadingjet_flavour
       - subleadingjet_cvsl
       - subleadingjet_cvsb
-    cjet:
-      - cjets_pt
-      - cjets_eta
-      - cjets_phi
-      - cjets_h_dphi_inclusive
     leptons:
       - z1_l1_pt
       - z1_l2_pt

@@ -70,6 +70,8 @@ sumw)
   log "Σw table $SUMW/sumw_table.json" ;;
 score)
   ERA=$1; KIND=$2; case $KIND in sig) IN=$RAWS; OUT=$SIG;; hb) IN=$RAWH; OUT=$HBS;; *) IN=$RAWB; OUT=$BKG;; esac
+  # 2026-12-02: merged workflow (signal / H+b in the background dir): the bkg pass scores them, nothing more to do
+  [ "$KIND" != bkg ] && [ "$IN" = "$RAWB" ] && { log "score $ERA $KIND: same production as bkg ($RAWB), scored by the bkg pass"; exit 0; }
   source $HCZZ_CONDA; conda activate $HCZZ_CONDA_ENV; E=$(mktemp)
   python3 -u analysis/postprocess/run_mva_postprocess.py --input-dir $IN --output-dir $OUT --model-name $HCZZ_MODEL --era $ERA \
     --no-mass-window --no-histograms --workers 8 ${HCZZ_SCORE_DATASETS:+--datasets $HCZZ_SCORE_DATASETS} 2> >(tee $E >&2); rc=$?; sleep 2   # HCZZ_SCORE_DATASETS: only these dataset prefixes

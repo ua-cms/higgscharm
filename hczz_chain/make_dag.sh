@@ -35,7 +35,7 @@ SUB
 S23=; S24=
 if [ $P = 2223 ] || [ $P = all ]; then
   node G23 nextweek 1 2000 prodcheck 2223 --wait
-  KS="bkg sig"; [ "$HCZZ_HB_MODE" = stitched ] && KS="$KS hb"   # stitched H+b: its own production is scored too
+  KS="bkg"; [ "$HCZZ_WF_SIG" != "$HCZZ_WF_SR" ] && KS="$KS sig"; [ "$HCZZ_HB_MODE" = stitched ] && [ "$HCZZ_WF_HB" != "$HCZZ_WF_SR" ] && KS="$KS hb"   # signal / stitched H+b scored separately only when they are in their own production (2026-12-02: the merged jkin workflow has everything in one dir)
   for e in $HCZZ_ERAS_2223; do for k in $KS; do node S_${e}_$k workday 8 16000 score $e $k; S23="$S23 S_${e}_$k"; done; done
   node ZX23 nextweek 4 16000 zx 2223; node SUMW workday 4 8000 sumw; node C23 nextweek 12 24000 card2223
   echo "PARENT G23 CHILD $S23 ZX23" >> chain.dag; echo "PARENT $S23 CHILD SUMW" >> chain.dag; echo "PARENT SUMW ZX23 CHILD C23" >> chain.dag
