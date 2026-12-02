@@ -58,7 +58,7 @@ NIN = _n_inputs(CFG)   # inputs per extracted row (cjdphi: dd_both 63, jkin 62, 
 NTR = _n_inputs(TRAIN_CFG) if ROW_RECIPE else NIN - len(DROP_COLS)   # model inputs after compose (2026-11-28: jlite* = training config size)
 # 2026-12-02: nominal-only training production = hplusc_mva_4class_ctag2d_jkinnom_* (the nominal model was built from the same workflows under their earlier name ..._tagranknom_*: HCZZ_WF_TRAIN=hplusc_mva_4class_ctag2d_tagranknom)
 WF_TRAIN = os.environ.get("HCZZ_WF_TRAIN", "hplusc_mva_4class_ctag2d_jkinnom")
-# merged workflow (default): backgrounds, H+c signal and H+b in one dir, extra gg->ZZ in hplusc_mva_4class_ctag2d_jkin_trainonly; the split production
+# merged workflow (default): backgrounds, H+c signal and H+b in one dir, extra gg->ZZ in hplusc_mva_4class_ctag2d_jkinnom_trainonly; the split production
 # of the nominal model (..._tagranknom) has them in <WF_TRAIN>_{bkg,fschad,hb,trainonly}
 SPLIT = WF_TRAIN.endswith("tagranknom")
 WF_BKG, WF_SIG = (f"{WF_TRAIN}_bkg", f"{WF_TRAIN}_fschad") if SPLIT else (WF_TRAIN, WF_TRAIN)
@@ -127,7 +127,7 @@ SAMPLES = [  # (process, class, prefixes)
 # card yields of the n2 2022/23 and 2024 binned cat40 cards (Other Higgs processes), for the sqrt mix
 CARD = {"VBF": 4.6665 + 7.7321, "WH": 0.6629 + 0.9106 + 1.1017 + 1.5053, "ZH": 1.3972 + 2.3493, "ttH": 0.9960 + 1.5095}  # 2022/23 + 2024
 F_WH, F_HB = 0.25, 0.10   # 2026-11-14 (user): WH 25% of Other Higgs, no 600k minimum (was OH_MIN 600000, ggH >= 50%)
-TRAINONLY_WF = f"{WF_TRAIN}_trainonly" if SPLIT else "hplusc_mva_4class_ctag2d_jkin_trainonly"
+TRAINONLY_WF = f"{WF_TRAIN}_trainonly"   # jkinnom_trainonly (merged) or tagranknom_trainonly (split)
 
 
 def chunk_fold(name):
