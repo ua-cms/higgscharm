@@ -1,221 +1,29 @@
-# MVA Models
+# HcZZ MVA model
 
-This directory stores trained MVA model checkpoints used for post-processing inference in the H+c → ZZ → 4ℓ analysis.
+`registry.yaml` lists the usable models with their files and md5 sums; `analysis/postprocess/mva_registry.py` resolves a name and checks
+the md5s at every use. One model is registered: **`kf_dd_jkin_h128l3_trpt`** (nominal, registry `default`).
 
-See [`INFERENCE.md`](INFERENCE.md) for the internals of how `MVAPostProcessor` scores events, and how the reducible (Z+X) background gets run through the same model.
+| | |
+|---|---|
+| classes | qqZZ, gg→ZZ, Signal (H+c), Other Higgs; card discriminant D_κ = P(S) / (P(S) + 0.40 P(qqZZ) + 0.15 P(ggZZ) + 0.45 P(OH)) |
+| inputs (66) | 15 globals (H_T, η_4ℓ, ΔR(Z1,Z2), the 5 decay angles, \|Δφ\| and \|Δη\| of jets 1–3 to the 4ℓ system, `is_2024`); per jet for the first 3 jets in exact pT order (`jet_order: ptsort`): pT + 11 2D c-tag category one-hots; per lepton (4): pT, relative isolation, SIP3D; pT of both Z candidates; pT_4ℓ. Computed by the scorer from the production columns |
+| network | MLP 128 × 3 (b-hive `MLP_HcZZ_MW_Deep_4class`), DisCo λ 1.42 against m4ℓ for qqZZ + gg→ZZ in 105–160 GeV |
+| training | 5-fold cross-application on the nominal-only jkin production of 2022–2024 (90 < m4ℓ < 160 GeV); signal with the card's 4FS/3FS mix, stitched H+b, Other Higgs mix ggH all / WH 25% / H+b 10%; 40 epochs, lr 5e-4 (`hczz_chain/training/`) |
+| performance | held-out D_κ AUC signal vs all 0.782 (2022/23) / 0.788 (2024); m4ℓ sculpting of ZZ R(115–135) 1.01–1.02 |
+| files | `kf_dd_jkin_h128l3_trpt/<config>.yml`, `kf<k>/best_model.pt` (model k trained without fold k), `kf<k>/heldout_auc.txt` |
 
-## Model format
-
-Models are saved as PyTorch `.pt` checkpoint files produced by the [b-hive](https://github.com/deoache/b-hive) training framework. Each checkpoint encodes the model architecture parameters (`input_dim`, `hidden_dim`, `num_layers`, `num_classes`) so no separate architecture config is needed at inference time.
-
-## Available models
-
-Usable models are listed in [`registry.yaml`](registry.yaml) with their files, md5 sums, classes, eras and tagger;
-`run_mva_postprocess.py --model-name <name>` resolves and checks them (`analysis/postprocess/mva_registry.py`).
-
-| Name | Status | Eras | Inputs | Notes |
-|------|--------|------|--------|-------|
-| `kf_dd_jkin_h128l3_trpt` | **nominal** (registry default since 2026-11-28; final chain `hczz_chain/final_jkin.env`) | 2022-2026 | 66 | 5-fold, MLP 128×3, DisCo λ 1.42, trained on the tagranknom production (≥ 1 jet, no c-tag WP), no c-jet inputs, first 3 jets in exact pT order (`HCZZ_JET_ORDER=ptsort`); held-out D_κ AUC 0.782 / 0.788 (2022/23 / 2024); final r < 411.5 / 327.5 / 253.5 (2022/23 / 2024 / combined); scoring: `run_mva_postprocess.py --model-name kf_dd_jkin_h128l3_trpt` (README_HcZZ.md, Current state) |
-| `kf_dd_cjdphi_h128l3_3fs24` | superseded 2026-11-28 (BTV Loose c-jet selection; was nominal 2026-11-18) | 2022-2026 | 62 | 5-fold cross-application (5 models `kf0`–`kf4`), MLP 128×3, DisCo λ 1.42, 2024 signal stitched (4FS 0c + 3FS ≥1c); held-out D_κ AUC 0.773 / 0.775 (2022/23 / 2024); 2022/23 r < 448.0 |
-| `kf_dd_cjdphi_h128l3` | superseded | 2022-2026 | 62 | same 5-fold recipe, 2024 signal = plain 4FS |
-| [`n2_noid_dd_both`](n2_noid_dd_both/README.md) | candidate (single model of 2026-11-13, superseded for the cards by the k-fold models) | 2022-2026 | 63 | combined 2022+2023+2024 training, PNet / UParTAK4 per era |
-| `legacy_2022_2023_101inputs` | old mass-correlated model | 2022/2023 | 101 | first model, m4l-correlated inputs (sculpts a 125 GeV peak into ZZ), described below |
-
-### k-fold models: out-of-fold scoring
-A registry entry with `kfold_models` (5 checkpoints, `kf<k>` = trained without fold k) is scored with
-`analysis/postprocess/kfold.py`: every parquet chunk goes to the model of its fold, `int(md5(chunk file name)) % 5`, the same
-function that split the training rows, so no event is scored by a model that trained on it (the constructor refuses a
-model list whose k-th path does not contain `kf<k>`). The chunk name is identical in all variation directories, so nominal
-and shifted templates of an event use the same model. Z+X events (not chunk-named, not in training) use row index % 5.
-`run_mva_postprocess.py --model-name kf_dd_cjdphi_h128l3_3fs24` and `scripts/run_zx_inference.py --model-name ...` do this
-automatically. Details: `hczz_chain/README.md` ("Out-of-fold scoring").
-
-### Legacy 2022/2023 model
-
-The 2022/2023 analysis (2022preEE, 2022postEE, 2023preBPix, 2023postBPix) uses one model:
-
-| File | Value |
-|------|-------|
-| Model | `models/best_model.pt` (md5 `fd19031f…`), `MLP_HcZZ_MW_Deep_4class`, 4 classes `[qqZZ, ggZZ, Signal, Other_Higgs]`, 101 inputs |
-| Config | `models/hc_zzto4l_mw_training_4class_nomass.yml` (`config_4class.yml` is an identical copy) |
-| Training (b-hive) | config `hc_zzto4l_mw_training_4class_nomass`, dataset `hcZZ_big4classjetyesmasslooseoldcbal`, training `train_loose_oldcwithmassbal`, 40 epochs, learning rate 5e-4 |
-
-Always use this model with this config: a config with the right feature *count* but a different
-feature *list* scores silently wrong. The era passed to the scorer selects the jet-category table
-(`JET_TAG_BOUNDARIES_BY_ERA`, PNet for 2022/2023).
-
-## Running MVA inference
-
-There are two entry points. Both use `MVAPostProcessor` (`analysis/postprocess/mva_inference.py`)
-and give the same per-event scores; they differ in which files they score and where the output goes.
-
-### 1. Production (used for all datacards): `run_mva_postprocess.py`
-
-A separate step after the condor jobs, on the raw per-job parquets. It needs no `--postprocess`
-and does no merging. It mirrors the parquet tree (`<era>/<dataset>_<N>/base/*.parquet` and the
-object-shift directories `base/<CMS_scale_j_…Up/Down, …>/*.parquet`) into `--output-dir` and adds the
-score columns to every file, so the shifted templates are scored too. The `sumw/*.json` sidecars are
-not copied; the datacard builder reads them from the unscored workflow directory (`--sumw-dir`).
-
+## Scoring
 ```bash
-source /eos/user/s/snandaku/miniforge3/etc/profile.d/conda.sh && conda activate b_hive_new
-cd /eos/user/s/snandaku/Higgscharmnew/higgscharm
-O=/eos/user/s/snandaku/higgscharm/outputs
-
-# run once per era, or --all-eras
-python3 -u analysis/postprocess/run_mva_postprocess.py \
-  --input-dir  $O/<workflow> \
-  --output-dir $O/<workflow>_scored_vN \
-  --config models/hc_zzto4l_mw_training_4class_nomass.yml \
-  --model  models/best_model.pt \
+source $HCZZ_CONDA; conda activate b_hive_new
+python3 analysis/postprocess/run_mva_postprocess.py --input-dir <outputs>/hplusc_mva_4class_ctag2d_jkin \
+  --output-dir <outputs>/hplusc_mva_4class_ctag2d_jkin_scored_kf_dd_jkin_h128l3_trpt --model-name kf_dd_jkin_h128l3_trpt \
   --era <era> --no-mass-window --no-histograms --workers 8
-
 ```
+(in the chain: `hczz_chain/run.sh score <era> bkg`). The era selects the tagger (PNet 2022/23, UParTAK4 2024+) and the 2D category
+boundaries. Each parquet chunk is scored by the fold model that did not train on it: fold = `int(md5(chunk file name)) % 5`
+(`analysis/postprocess/kfold.py`), identical in every variation directory; Z+X rows use row index % 5. Do not pass `--kfold-models`
+together with `--model-name`.
 
-`<workflow>` is the analysis production (the `hplusc_mva_4class_ctag2d*` family, see
-`README_HcZZ.md` "Current state"). For long runs, submit the command as a condor job from AFS
-(example: `/afs/cern.ch/user/s/snandaku/condor_hczz_2026_10_22/score.sub`).
-
-| Flag | Description |
-|------|-------------|
-| `--input-dir`, `-i` | Workflow output directory (`<era>/<dataset>_<N>/...` below it). Required. |
-| `--output-dir`, `-o` | Where the scored copy goes. Default: the input directory, i.e. files are updated **in place**; always give a new `_scored_vN` directory. |
-| `--config`, `-c` / `--model`, `-m` | b-hive config YAML and `.pt` checkpoint (above). Required for the `score` stage. |
-| `--era`, `-e` / `--all-eras` | Score one era, or every era found below `--input-dir`. |
-| `--no-mass-window` | Score all events. Used in production: the m4l window (105–160 GeV) is applied in the datacard builder. Without it, only 90 ≤ m4l < 160 (`--mass-window-min/max`) is scored. |
-| `--no-histograms` | Skip the score histograms (the cards are built from the parquets). |
-| `--datasets` | Only score partition directories that start with these dataset names. |
-| `--workers`, `-w` | Parallel workers (default 8). |
-| `--stages` | `score` (default), `bookkeep`, `plot`; see below. |
-
-### Bookkeeping and plots (2022/2023)
-
-`analysis/postprocess/bookkeeping.py` gives the HcZZ productions what `run_postprocess.py --postprocess
---plot` gives the other workflows: cutflows, yield tables, normalised histograms and data/MC plots. It
-works on the per-job outputs (no merging) and normalises exactly as the datacard builder
-(`weight_nominal × xs × lumi / Σw` per dataset and era, `dc.event_scale`). It can run as a stage of
-the scoring command, or standalone over several productions.
-
-**Full 2022/2023 bookkeeping** (inputs of the nominal card; backgrounds, H+c and data come from
-three productions, each restricted to its processes with `--source RAW_DIR SCORED_DIR KINDS`):
-
-```bash
-source /eos/user/s/snandaku/miniforge3/etc/profile.d/conda.sh && conda activate b_hive_new
-cd /eos/user/s/snandaku/Higgscharmnew/higgscharm
-O=/eos/user/s/snandaku/higgscharm/outputs
-python3 -u analysis/postprocess/bookkeeping.py \
-  --source $O/hplusc_mva_4class_ctag2d_jecshifts_bkg    $O/hplusc_mva_4class_ctag2d_jecshifts_bkg_scored_v1 background \
-  --source $O/hplusc_mva_4class_ctag2d_jecshifts_fschad $O/hplusc_mva_4class_ctag2d_fschad_scored_v1        signal \
-  --source $O/hplusc_mva_4class_ctag2d                  $O/hplusc_mva_4class_ctag2d_scored_v8               data \
-  --eras 2022preEE 2022postEE 2023preBPix 2023postBPix \
-  --sumw-table /eos/user/s/snandaku/Analysis/v4v3_card_2026_10_23/sumw_table.json \
-  --output-dir <dir> --workers 16
-```
-
-**As a stage of the scoring command** (one production: `--input-dir` = raw, `--output-dir` = scored;
-`--config/--model` are only needed for `score`; `score` alone is the default and unchanged):
-
-```bash
-python3 -u analysis/postprocess/run_mva_postprocess.py \
-  --input-dir  $O/hplusc_mva_4class_ctag2d_jecshifts_bkg \
-  --output-dir $O/hplusc_mva_4class_ctag2d_jecshifts_bkg_scored_v1 \
-  --all-eras --stages bookkeep,plot --workers 16 \
-  --sumw-table /eos/user/s/snandaku/Analysis/v4v3_card_2026_10_23/sumw_table.json --bookkeep-dir <dir>
-```
-
-Output, per era, per year (2022, 2023) and for all eras (`<tag>` = era, year or `all`):
-
-| File | Content |
-|------|---------|
-| `cutflow_<tag>.csv` | Weighted cutflow per process: generated (pre jet veto) → jet veto map → trigger → lumimask → good vertex → ZZ candidate → ≥1 c-jet (per-job `.coffea` metadata), then selected / m4l window / card input (scored parquets) |
-| `cutflow_eff_<tag>.csv` | The same relative to the generated row (data: relative to the input events) |
-| `yields_<tag>.csv`, `.tex` | Selected, m4l window and card input (window and `mva_score_Signal ≥ 0`), stat. uncertainty, raw events |
-| `sumw_check_<tag>.csv` | Σw of the `.coffea` files vs the Σw used for the normalisation; ≠ 1 means missing/duplicated jobs or a Σw table over a different set of chunks |
-| `job_check_<tag>.csv` | Per process: events written according to the `.coffea` jobs (`raw_final_nevents`) vs rows in the scored parquets. If they differ, `.coffea` jobs are missing and that process's cutflow rows are left empty (NaN); its yields from the parquets are unaffected |
-| `histograms_<tag>.coffea` | `{variable: hist.Hist(region, process, variable)}`, regions `selected` / `window`, with under/overflow; m4l, MVA scores, Z masses, jet and c-jet variables |
-| `plots/` | Stacked MC with MC-stat band, H+c ×100, data with ratio panel |
-| `bookkeeping_<tag>.json` | All numbers and the inputs used |
-
-| Flag | Description |
-|------|-------------|
-| `--source RAW SCORED KINDS` | Repeatable; `KINDS` = `background`, `signal`, `data`, `all` or process names (comma-separated) |
-| `--raw-dir`, `--scored-dir` | Single production instead of `--source` |
-| `--sumw-table` | Pre-veto Σw table of the card (`nom` + `sig` entries); default: sidecars with `--sumw-key` (default `sumw_preveto`) |
-| `--mass-window LO HI` | Window of the yield table and the `window` region (default 105 160, as the card) |
-| `--no-split-higgs` | One pooled Other_Higgs instead of ggH/VBF/WminusH/WplusH/ZH/ttH/bbH/HPlusB |
-| `--exclude` | Regexes of sample directories to skip |
-| `--unblind`, `--blind-m4l LO HI` | Data blinding (default: data only outside the mass window in the tables and the `window` region; m4l plots hide 115–135 GeV) |
-| `--stages`, `--signal-scale` | `bookkeep`, `plot` (standalone default: both); H+c overlay scale (default 100) |
-
-Validated (2026-10-26): the background yields equal the nominal card's loader (r < 429, V4/V3, optbin10)
-for every process to < 1e-4; the qqZZ cutflow equals the old `run_postprocess.py --postprocess` cutflow of
-`hplusc_mva_4class`; scoring output is bit-identical to the previous script.
-Not included: Z+X (data-driven, its own chain), the stitched 4FS+3FS signal and its flat muon ID SF (the
-Signal column is the plain 4FS sample at 97.62 fb × BR) and the shifted templates. Data come from the
-`_ctag2d` production (JEC V2/V1); 90 of its 261 data jobs have no `.coffea` (August production), so
-the data cutflow is left empty and only the data yields (from the parquets) are given. Run time about
-1 min for the four eras.
-
-Known effect found by `sumw_check`: the card's Σw table sums only chunks that have a parquet file, and a
-chunk with no selected event writes none. For the ggZZ→τ samples this lowers Σw (up to ×1/1.88 for 4τ in
-2022preEE) and raises their yield; the effect on the card is +0.0056 events, 0.10% of ggZZ.
-
-### 2. Optional, not used for the cards: `run_postprocess.py --mva-inference`
-
-`--mva-inference` is a flag on `run_postprocess.py`, not a separate script. It scores only the
-merged `parquets_<sample>/` directories that `--postprocess` writes (it stops with an error if they
-do not exist), so run it together with `--postprocess` or after it. It writes scored parquets and
-per-sample score/feature histograms to `--mva-output` (default `outputs/<workflow>_mvascores/<year>`).
-The merged files have no shift directories, so this output cannot be used to build datacards; it is
-meant for quick plots and checks.
-
-```bash
-python3 run_postprocess.py \
-  --workflow <workflow> --year <era> --output_format parquet \
-  --postprocess --mva-inference \
-  --mva-config models/hc_zzto4l_mw_training_4class_nomass.yml \
-  --mva-model  models/best_model.pt \
-  --mva-output /eos/user/<u>/<username>/higgscharm/outputs/<workflow>_mvascores/<era>
-```
-
-| Flag | Description |
-|------|-------------|
-| `--mva-inference` | Score the merged parquets after (or together with) `--postprocess` |
-| `--mva-config` / `--mva-model` | Config and checkpoint (required with `--mva-inference`) |
-| `--mva-output` | Output directory (default `outputs/<workflow>_mvascores/<year>`) |
-| `--mva-mass-window` | Score only events inside the config's `mass_window` (100–150 GeV if the config has none) |
-
-## Outputs
-
-Both entry points add these columns to every scored parquet:
-- `mva_score_<class>` — softmax score per class (`mva_score_qqZZ`, `mva_score_ggZZ`, `mva_score_Signal`, `mva_score_Other_Higgs`)
-- `mva_signal_score` — the Signal score
-- `mva_class_prediction` — predicted class index (argmax)
-
-Location:
-- `run_mva_postprocess.py`: `<output-dir>/<era>/<dataset>_<N>/base/[<shift>/]*.parquet`, same layout as the input
-  (plus score histograms unless `--no-histograms`).
-- `run_postprocess.py --mva-inference`: `<mva-output>/<sample>/base/*.parquet`, plus
-  `<mva-output>/<sample>_mva_scores.coffea` with one `hist.Hist` per score column (axes `[score, process, variation]`)
-  and per-feature histograms.
-
-## Config
-
-The b-hive config YAML defines the feature list used at training time. The same config must be used at inference to ensure the feature vector matches the model's `input_dim`. Configs are stored in the b-hive repository under `config/`.
-
-`MVAPostProcessor` (`analysis/postprocess/mva_inference.py`) reads these keys from the config:
-
-| Key | Purpose |
-|-----|---------|
-| `class_names` (or `labels` / `classes`) | Output class order, e.g. `['qqZZ', 'ggZZ', 'Signal', 'Other_Higgs']`. Falls back to `class_0, class_1, ...` with a warning if missing. |
-| `mass_window` | `{min, max}` in GeV, used for `--mva-mass-window` and the `in_mass_window` global feature. Defaults to 100/150 if absent. |
-| `global_features` | Flat per-event features (e.g. `n_jet`, `m4l`, `n_ctagged_jets`). |
-| `cpf_candidates`, `n_cpf_candidates` | Per-jet ("c-jet") features and how many leading jets to use (default 3). |
-| `npf_candidates`, `n_npf_candidates` | Per-lepton features and lepton count (default 4). |
-| `vtx_candidates`/`vtx_features`, `n_vtx_candidates` | Per-vertex features and count (default 2). |
-
-`input_dim`, `hidden_dim`, `num_layers`, and `num_classes` are **not** read from the config — they're auto-detected from the checkpoint's `state_dict` tensor shapes at load time, so the config only needs to describe *which* features to build, not the resulting dimensions.
-
-**Feature ordering is candidate-major, not feature-major** (candidate outer loop, feature inner loop), concatenated as `cpf_candidates` → `npf_candidates` → `vtx_features`, matching `b-hive_ttcc/tasks/dataset.py`'s training-time layout. This was verified empirically 2026-08-04: candidate-major gives AUC=0.957 (matches the model's true performance), feature-major gives AUC=0.559 (near-random) — an earlier "fix" that switched to feature-major was wrong and was reverted. Don't reorder the loops in `prepare_features()` without re-validating AUC against a known-good checkpoint.
-
-**No ONNX path**: `onnxruntime` is imported opportunistically (`HAS_ONNX` flag) but never actually used — there's no `.onnx` model file and no `InferenceSession` call anywhere in this module. Inference is PyTorch-only (`torch.load` + `load_state_dict` into the natively-defined `MLP_HcZZ_MW_Deep`/`ResidualBlock` classes in this file).
+## A new model
+Train with `hczz_chain/training/` (see [`../hczz_chain/README.md`](../hczz_chain/README.md#retraining-the-model-only-if-needed)), register
+it with `register_model.py` (copies the 5 models + config here and writes the registry entry with md5s), commit `models/<name>/`.

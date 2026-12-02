@@ -190,7 +190,6 @@ This script:
 
 #### H+c (H→ZZ→4ℓ) MVA analysis
 
-The HcZZ workflows (`hplusc_mva_4class*`) write parquet files that are scored with the MVA and
-bookkept by `analysis/postprocess/run_mva_postprocess.py` (`--stages score,bookkeep,plot`), not by
-`run_postprocess.py`. See [`models/README.md`](models/README.md) for the model, scoring and bookkeeping,
-and [`README_HcZZ.md`](README_HcZZ.md) for the full HcZZ pipeline (productions, datacards, Z+X).
+The HcZZ workflows (`hplusc_mva_4class_ctag2d_jkin`, `hplusc_mva_4class_CR_merged_final`) write parquet files that are scored with the
+MVA by `analysis/postprocess/run_mva_postprocess.py`, not by `run_postprocess.py`. See [`README_HcZZ.md`](README_HcZZ.md) for the
+analysis and [`hczz_chain/README.md`](hczz_chain/README.md) for running it.
