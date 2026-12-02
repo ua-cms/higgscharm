@@ -20,6 +20,7 @@ Usage:
 """
 
 import os
+import threading
 import sys
 import yaml
 import glob
@@ -382,6 +383,8 @@ def cjets_by_category(df, era, nojet=-1.0):
     df["cjet_cat_rank"] = np.where(hj, rank[i, j], -1); df["cjet_slot"] = np.where(hj, j, -1)
     return df
 
+_MODEL_LOAD_LOCK = threading.Lock()   # 2026-12-02: see MVAPostProcessor._load_model
+
 class MVAPostProcessor:
     """Post-processor for MVA inference using b-hive config and model."""
 
@@ -448,9 +451,19 @@ class MVAPostProcessor:
             return yaml.safe_load(f)
 
     def _load_model(self):
-        """Load PyTorch model."""
-        if self._model is not None:
+        """Load PyTorch model (thread-safe: run_mva_postprocess scores files in a ThreadPoolExecutor)."""
+        if getattr(self, "_model_ready", False):
             return
+        # 2026-12-02: the model was published in self._model BEFORE load_state_dict/eval, so a second thread arriving meanwhile returned above
+        # and scored its whole file with an unloaded / train-mode model (seen: one file of 33, every score shifted by up to 0.05). Build under
+        # a lock and publish only the finished model.
+        with _MODEL_LOAD_LOCK:
+            if getattr(self, "_model_ready", False):
+                return
+            self._load_model_locked()
+            self._model_ready = True
+
+    def _load_model_locked(self):
 
         if not HAS_PYTORCH:
             raise ImportError("PyTorch required")
@@ -539,7 +552,7 @@ class MVAPostProcessor:
 
         logging.info(f"Class names: {self.class_names}")
         self._model.load_state_dict(state_dict)
-        self._model.eval()
+        self._model.eval()   # _load_model sets _model_ready only after this
 
     def _compute_jet_tags(self, B, CvB, CvL):
         """Compute jet tag categories from PNet scores, using this instance's era
@@ -705,11 +718,16 @@ class MVAPostProcessor:
             if not np.all(np.abs(lep['charge']).sum(1) == 4):
                 raise KeyError("HcZZ extra features: lepton charges missing (z?_l?_charge / lepton_charge)")
             lt = lambda k: self._get_col(df, col_map[k])
+            # 2026-12-02: the c-jet features (kin_*_cj_4l) need cjets_*; productions without a c-jet object (jkin workflows) have none, and a
+            # model that does not use those features (kf_dd_jkin_h128l3_trpt) gets NOJET there; a model that uses them still fails on the missing columns
+            if 'cjets_pt' in df.columns or any('_cj_' in f for f in global_feats):
+                cj = [self._get_col(df, [f'cjets_{k}'], idx=0) for k in ('pt', 'eta', 'phi')]
+            else:
+                cj = [np.zeros(len(df))] * 3
             extra = hczz_compute_all(lep['pt'], lep['eta'], lep['phi'], np.zeros_like(lep['pt']), lep['charge'],
                                      lt('pT_4l'), lt('eta_4l'), lt('phi_4l'),
                                      self._get_col(df, ['jet_pt', 'cjets_pt'], idx=0), self._get_col(df, ['jet_eta', 'cjets_eta'], idx=0),
-                                     self._get_col(df, ['jet_phi', 'cjets_phi'], idx=0), self._get_col(df, ['cjets_pt'], idx=0),
-                                     self._get_col(df, ['cjets_eta'], idx=0), self._get_col(df, ['cjets_phi'], idx=0),
+                                     self._get_col(df, ['jet_phi', 'cjets_phi'], idx=0), *cj,
                                      m4l=lt('m4l'))  # 2026-10-29: mass-normalised ptbalm/ptfracm
 
         # 2026-11-27 (user: production-side test): jets 2/3 vs 4l, leading jet pair (hczz_extra_features.multijet_kinematics), from the first 3 jet_* (cjets_* fallback) in the order prepare_features sees them (ptsort = exact pT)

@@ -4,6 +4,7 @@ resolve_model(name) returns the absolute config/model paths of a registered mode
 so a scored production can always be traced to the exact checkpoint. name=None selects the registry default.
 """
 import hashlib
+import os
 from pathlib import Path
 
 import yaml
@@ -45,6 +46,17 @@ def resolve_model(name=None, era=None, registry=None):
             raise ValueError(f"{name}: md5 of {path} is {found}, registry expects {entry['md5'][key]}")
     if era is not None and era not in [str(e) for e in entry.get("eras", [])]:
         raise ValueError(f"{name}: era {era} not in the model's eras {entry.get('eras')}")
+    # 2026-12-02: the jet order the model was trained with (registry jet_order: pt | ptsort | tag) is part of the model: the scorer
+    # (mva_inference.prepare_features) reads HCZZ_JET_ORDER, so set it from the registry when unset and refuse a different value
+    # (kf_dd_jkin_h128l3_trpt needs ptsort; the stored order is not exactly pT-ordered for 5-7% of >= 2-jet events)
+    want = entry.get("jet_order")
+    if want:
+        have = os.environ.get("HCZZ_JET_ORDER")
+        if have is None:
+            os.environ["HCZZ_JET_ORDER"] = want
+            print(f"[mva_registry] {name}: HCZZ_JET_ORDER={want} (from the registry)")
+        elif have != want:
+            raise ValueError(f"{name} was trained with jet_order {want}, but HCZZ_JET_ORDER={have}; unset it or set {want}")
     out = {"name": name, "config": str(paths["config"]), "model": str(paths["model"]), "entry": entry}
     if "kfold_models" in entry:
         # k-fold entry: kfold_models[k] = model trained without fold k (scored out-of-fold by analysis/postprocess/kfold.py)
