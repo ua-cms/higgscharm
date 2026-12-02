@@ -1,0 +1,1281 @@
+# =============================================================================
+# Z+X application regions (OS 3P1F / 2P2F and SS), with jet categories
+#
+# OS method -- fake rates from zplusl_os_full_debug are applied here:
+#   N_ZX(SR) = (1 - N_ZZ(3P1F)/N(3P1F)) * sum_3P1F[ f/(1-f) ]
+#              - sum_2P2F[ f3 f4 / ((1-f3)(1-f4)) ]
+# SS method (cross-check, AN-18-340 Eq. 11) -- CR_SS with SS fake rates (zplusl_ss).
+#
+# Categories (jet requirement mirrors the fake-rate region categories):
+#   CR_3P1F / CR_2P2F / CR_SS                : inclusive               <- FR 'electron' / 'muon'
+#   CR_3P1F_1jet / CR_2P2F_1jet / CR_SS_1jet : >= 1 jet                <- FR '*_1jet'
+#   CR_3P1F_cjet / CR_2P2F_cjet / CR_SS_cjet : >= 1 c-jet (2D, != L0)  <- FR '*_cjet' (H+c SR)
+#
+# Regions:
+#   3P1F: Z1 (2 tight) + OS-SF Z2 (1 tight + 1 relaxed-not-tight), m4l > 70
+#   2P2F: Z1 (2 tight) + OS-SF Z2 (2 relaxed-not-tight),           m4l > 70
+#   SS:   Z1 (2 tight) + SS-SF Z2 (both relaxed, any tightness),   m4l > 100
+#
+# Lepton, jet and c-jet definitions are IDENTICAL to zplusl_os_full_debug.yaml.
+# Keep them in sync: the FR is only valid for the object definitions it was measured with.
+#
+# Output:
+#   parquet -> one row per event, all branches below (input to the Z+X estimate / MVA).
+#              Per-jet branches (jet_*, cjets_*) are stored for the LEADING jet only
+#              (the parquet writer keeps the first element of jagged arrays);
+#              use the explicit jet1_*/jet2_*/jet3_* and cjet1_* branches instead.
+#   coffea  -> one 1D histogram per branch (layout: individual), for plots.
+# =============================================================================
+datasets:
+  data:
+    - muon
+    - double_muon
+    - electron
+    - double_electron
+    - muon_electron
+  mc:
+    - dy_nlo
+    - wz
+    - tt_semileptonic
+    - qqtozz          # N_ZZ(3P1F) term of the OS formula
+    - ggtozz          # N_ZZ(3P1F) term of the OS formula
+object_selection:
+  muons:
+    field: events.Muon
+    add_cut:
+      is_loose:
+        - events.Muon.pt > 5
+        - np.abs(events.Muon.eta) < 2.4
+        - np.abs(events.Muon.dxy) < 0.5
+        - np.abs(events.Muon.dz) < 1
+        - events.Muon.isGlobal | events.Muon.isTracker
+      is_relaxed:
+        - objects['muons'].is_loose
+        - np.abs(events.Muon.sip3d) < 4
+      is_tight:
+        - objects['muons'].is_loose
+        - objects['muons'].is_relaxed
+        - events.Muon.isPFcand | ((events.Muon.highPtId > 0) & (events.Muon.pt > 200))
+        # isolation (pfRelIso03_all < 0.35 after FSR subtraction) is applied in select_zzto4l_leptons
+  electrons:
+    field: events.Electron
+    add_cut:
+      is_loose:
+        - events.Electron.pt > 7
+        - np.abs(events.Electron.eta) < 2.5
+        - np.abs(events.Electron.dxy) < 0.5
+        - np.abs(events.Electron.dz) < 1
+      is_relaxed:
+        - objects['electrons'].is_loose
+        - np.abs(events.Electron.sip3d) < 4
+      is_tight:
+        - objects['electrons'].is_loose
+        - objects['electrons'].is_relaxed
+        - working_points.electron_id(events, 'bdt')
+    cuts:
+      - delta_r_higher(events.Electron, objects['muons'], 0.05)
+  fsr_photons:
+    field: events.FsrPhoton
+    cuts:
+      - events.FsrPhoton.pt > 2
+      - np.abs(events.FsrPhoton.eta) < 2.4
+      - events.FsrPhoton.relIso03 < 1.8
+  leptons:
+    field: select_zzto4l_leptons
+  zcandidates:
+    field: select_zcandidates
+    add_cut:
+      is_ossf:
+        - objects['zcandidates'].l1.pdgId == -objects['zcandidates'].l2.pdgId
+      is_ss:
+        - objects['zcandidates'].l1.pdgId == objects['zcandidates'].l2.pdgId
+      is_sr:
+        - objects['zcandidates'].is_ossf
+        - (1*objects['zcandidates'].l1.is_tight + 1*objects['zcandidates'].l2.is_tight) == 2
+      is_1fcr:
+        - objects['zcandidates'].is_ossf
+        - objects['zcandidates'].l1.is_relaxed
+        - objects['zcandidates'].l2.is_relaxed
+        - (1*objects['zcandidates'].l1.is_tight + 1*objects['zcandidates'].l2.is_tight) == 1
+      is_2fcr:
+        - objects['zcandidates'].is_ossf
+        - objects['zcandidates'].l1.is_relaxed
+        - objects['zcandidates'].l2.is_relaxed
+        - (1*objects['zcandidates'].l1.is_tight + 1*objects['zcandidates'].l2.is_tight) == 0
+      # SS region: SS-SF pair, both relaxed, no constraint on the number of tight leptons
+      is_sscr:
+        - objects['zcandidates'].is_ss
+        - objects['zcandidates'].l1.is_relaxed
+        - objects['zcandidates'].l2.is_relaxed
+    cuts:
+      - (objects['zcandidates'].p4.mass > 12) & (objects['zcandidates'].p4.mass < 120)
+  # signal-region ZZ candidates (vetoed)
+  zzcandidates:
+    field: select_zzcandidates
+    cuts:
+      - objects['zzcandidates'].z1.is_sr & objects['zzcandidates'].z2.is_sr
+      - (objects['zzcandidates'].z1.p4 + objects['zzcandidates'].z2.p4).mass > 70
+  # OS control-region candidates (Z1 = SR, Z2 = 1F or 2F), m4l > 70.
+  # Must be called 'zllcandidates_os': select_best_1fcr/2fcr_zllcandidate read that key.
+  zllcandidates_os:
+    field: select_zllcandidates_os
+    cuts:
+      - objects['zllcandidates_os'].z1.is_sr & (objects['zllcandidates_os'].z2.is_1fcr | objects['zllcandidates_os'].z2.is_2fcr)
+      - (objects['zllcandidates_os'].z1.p4 + objects['zllcandidates_os'].z2.p4).mass > 70
+  # SS control-region candidates (Z1 = SR, Z2 = is_sscr), m4l > 100.
+  # Built with the full HZZ candidate selection (select_zllcandidates_os); must be
+  # called 'zllcandidates_ss': select_best_sscr_zllcandidate reads that key.
+  zllcandidates_ss:
+    field: select_zllcandidates_os
+    cuts:
+      - objects['zllcandidates_ss'].z1.is_sr & objects['zllcandidates_ss'].z2.is_sscr
+      - (objects['zllcandidates_ss'].z1.p4 + objects['zllcandidates_ss'].z2.p4).mass > 100
+  best_zllcandidate_3p1f:
+    field: select_best_1fcr_zllcandidate
+  best_zllcandidate_2p2f:
+    field: select_best_2fcr_zllcandidate
+  best_zllcandidate_sscr:
+    field: select_best_sscr_zllcandidate
+  # flavour-split SS masses (read best_zllcandidate_sscr)
+  zll_mass_4e_sscr:
+    field: select_mass_4e_sscr
+  zll_mass_2e2mu_sscr:
+    field: select_mass_2e2mu_sscr
+  zll_mass_2mu2e_sscr:
+    field: select_mass_2mu2e_sscr
+  zll_mass_4mu_sscr:
+    field: select_mass_4mu_sscr
+  # jets / c-jets: same definition as zplusl_os_full_debug and the H+c SR.
+  # Cleaned against all loose leptons (includes the failing Z2 leptons).
+  # ctag2d_wp = per-jet 2D c-tag category (0=L0, 40-44=C0-C4, 50-54=B0-B4, -1=unresolved);
+  # add_field is evaluated inside ObjectSelector, where the year is self.year.
+  jets:
+    field: events.Jet
+    add_field:
+      ctag2d_wp: working_points.jet_ctag2d_wp(events, self.year)
+    cuts:
+      - events.Jet.pt > 20
+      - np.abs(events.Jet.eta) < 2.5
+      - working_points.jet_id(events, year, 'tightlepveto')
+      - delta_r_higher(events.Jet, objects['leptons'], 0.4)
+  cjets:
+    field: events.Jet
+    add_field:
+      ctag2d_wp: working_points.jet_ctag2d_wp(events, self.year)
+    cuts:
+      - events.Jet.pt > 20
+      - np.abs(events.Jet.eta) < 2.5
+      - working_points.jet_id(events, year, 'tightlepveto')
+      - delta_r_higher(events.Jet, objects['leptons'], 0.4)
+      - working_points.jet_ctagging_2d(events, 'loose', year)   # 2D: category != L0
+event_selection:
+  hlt_paths:
+    - SingleMu
+    - DiMu
+    - TriMu
+    - SingleEle
+    - DiEle
+    - MuEle
+  selections:
+    trigger: get_zzto4l_trigger_mask(events, hlt_paths, dataset, year)
+    lumimask: get_lumi_mask(events, year)
+    atleast_one_goodvertex: events.PV.npvsGood > 0
+    met_filters: get_metfilters_mask(events, year)
+    no_sr_candidate: ak.num(objects['zzcandidates']) == 0
+    has_3p1f: ak.num(objects['best_zllcandidate_3p1f']) >= 1
+    has_2p2f: ak.num(objects['best_zllcandidate_2p2f']) >= 1
+    has_sscr: ak.num(objects['best_zllcandidate_sscr']) >= 1
+    atleast_one_jet: ak.num(objects['jets']) >= 1
+    atleast_one_cjet: ak.num(objects['cjets']) >= 1
+  categories:
+    # inclusive
+    CR_3P1F:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_3p1f
+    CR_2P2F:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_2p2f
+    CR_SS:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_sscr
+    # >= 1 jet
+    CR_3P1F_1jet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_3p1f
+      - atleast_one_jet
+    CR_2P2F_1jet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_2p2f
+      - atleast_one_jet
+    CR_SS_1jet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_sscr
+      - atleast_one_jet
+    # >= 1 c-jet (H+c SR jet requirement)
+    CR_3P1F_cjet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_3p1f
+      - atleast_one_cjet
+    CR_2P2F_cjet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_2p2f
+      - atleast_one_cjet
+    CR_SS_cjet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - no_sr_candidate
+      - has_sscr
+      - atleast_one_cjet
+corrections:
+  object:            # same as zplusl_os_full_debug (names must match correction_manager.py)
+    - jet
+    - jetveto
+    - muon
+    - electron
+    - met
+  object_shifts: false
+  event_weights:
+    genWeight: true
+    pileupWeight: true
+    partonshowerWeight: false
+    lhepdfWeight: false
+    lhescaleWeight: false
+    nnlopsWeight: false
+    electron:
+      - id: false
+      - reco: true
+      - trigger: false
+    kFactorWeight: true   # qqZZ/ggZZ k-factors (as in the SR); no-op for other samples
+    ctagging_2d: true     # MC only; per-jet 2D SF on the 3 leading objects['jets']
+histogram_config:
+  add_syst_axis: true
+  add_weight: true
+  # one 1D histogram per branch: multi-axis layouts with these many 50-bin axes
+  # would allocate O(1e10+) bins per histogram (allocated even for parquet output)
+  layout: individual
+  axes:
+    # =========================================================================
+    # 3P1F region
+    # =========================================================================
+    m4l_3p1f:
+      type: Regular
+      bins: 50
+      start: 70
+      stop: 870
+      label: $m_{4\ell}$ (3P1F) [GeV]
+      expression: (objects['best_zllcandidate_3p1f'].z1.p4 + objects['best_zllcandidate_3p1f'].z2.p4).mass
+    pT_4l_3p1f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 300
+      label: $p_T(4\ell)$ (3P1F) [GeV]
+      expression: (objects['best_zllcandidate_3p1f'].z1.p4 + objects['best_zllcandidate_3p1f'].z2.p4).pt
+    eta_4l_3p1f:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(4\ell)$ (3P1F)
+      expression: (objects['best_zllcandidate_3p1f'].z1.p4 + objects['best_zllcandidate_3p1f'].z2.p4).eta
+    phi_4l_3p1f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(4\ell)$ (3P1F)
+      expression: (objects['best_zllcandidate_3p1f'].z1.p4 + objects['best_zllcandidate_3p1f'].z2.p4).phi
+    z1_mass_3p1f:
+      type: Regular
+      bins: 50
+      start: 40
+      stop: 120
+      label: $m_{Z1}$ (3P1F) [GeV]
+      expression: objects['best_zllcandidate_3p1f'].z1.p4.mass
+    z2_mass_3p1f:
+      type: Regular
+      bins: 50
+      start: 12
+      stop: 120
+      label: $m_{Z2}$ (3P1F) [GeV]
+      expression: objects['best_zllcandidate_3p1f'].z2.p4.mass
+    z1_pt_3p1f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 500
+      label: $p_T(Z_1)$ (3P1F) [GeV]
+      expression: objects['best_zllcandidate_3p1f'].z1.p4.pt
+    z1_eta_3p1f:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(Z_1)$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z1.p4.eta
+    z1_phi_3p1f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(Z_1)$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z1.p4.phi
+    z2_pt_3p1f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 500
+      label: $p_T(Z_2)$ (3P1F) [GeV]
+      expression: objects['best_zllcandidate_3p1f'].z2.p4.pt
+    z2_eta_3p1f:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(Z_2)$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z2.p4.eta
+    z2_phi_3p1f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(Z_2)$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z2.p4.phi
+    deltaR_ZZ_3p1f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 6
+      label: $\Delta R(Z_1, Z_2)$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z1.p4.delta_r(objects['best_zllcandidate_3p1f'].z2.p4)
+    z1_l1_pt_3p1f:
+      type: Regular
+      bins: 50
+      start: 5
+      stop: 300
+      label: $p_T(\ell_1^{Z_1})$ (3P1F) [GeV]
+      expression: objects['best_zllcandidate_3p1f'].z1.l1.pt
+    z1_l1_eta_3p1f:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: $\eta(\ell_1^{Z_1})$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z1.l1.eta
+    z1_l1_phi_3p1f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_1^{Z_1})$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z1.l1.phi
+    z1_l2_pt_3p1f:
+      type: Regular
+      bins: 50
+      start: 5
+      stop: 300
+      label: $p_T(\ell_2^{Z_1})$ (3P1F) [GeV]
+      expression: objects['best_zllcandidate_3p1f'].z1.l2.pt
+    z1_l2_eta_3p1f:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: $\eta(\ell_2^{Z_1})$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z1.l2.eta
+    z1_l2_phi_3p1f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_2^{Z_1})$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z1.l2.phi
+    z1_l1_pdgid_3p1f:
+      type: IntCategory
+      categories: [11, 13]
+      label: $Z_1$ $\ell_1$ $|$pdgId$|$ (3P1F)
+      expression: np.abs(objects['best_zllcandidate_3p1f'].z1.l1.pdgId)
+    l3_pt_3p1f:
+      type: Variable
+      edges: [5, 7, 10, 20, 30, 40, 50, 80]
+      label: $p_T(\ell_3)$ (3P1F) [GeV]
+      expression: objects['best_zllcandidate_3p1f'].z2.l1.pt
+    l3_eta_3p1f:
+      type: Regular
+      bins: 25
+      start: 0
+      stop: 2.5
+      label: $|\eta(\ell_3)|$ (3P1F)
+      expression: np.abs(objects['best_zllcandidate_3p1f'].z2.l1.eta)
+    l3_phi_3p1f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_3)$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z2.l1.phi
+    l3_isbarrel_3p1f:
+      type: Boolean
+      label: $\ell_3$ barrel (3P1F)
+      expression: ak.where(np.abs(objects['best_zllcandidate_3p1f'].z2.l1.pdgId) == 11, np.abs(objects['best_zllcandidate_3p1f'].z2.l1.eta) < 1.479, np.abs(objects['best_zllcandidate_3p1f'].z2.l1.eta) < 1.2)
+    l3_istight_3p1f:
+      type: Boolean
+      label: $\ell_3$ tight (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z2.l1.is_tight
+    l3_pdgid_3p1f:
+      type: IntCategory
+      categories: [11, 13]
+      label: $|$pdgId$(\ell_3)|$ (3P1F)
+      expression: np.abs(objects['best_zllcandidate_3p1f'].z2.l1.pdgId)
+    l4_pt_3p1f:
+      type: Variable
+      edges: [5, 7, 10, 20, 30, 40, 50, 80]
+      label: $p_T(\ell_4)$ (3P1F) [GeV]
+      expression: objects['best_zllcandidate_3p1f'].z2.l2.pt
+    l4_eta_3p1f:
+      type: Regular
+      bins: 25
+      start: 0
+      stop: 2.5
+      label: $|\eta(\ell_4)|$ (3P1F)
+      expression: np.abs(objects['best_zllcandidate_3p1f'].z2.l2.eta)
+    l4_phi_3p1f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_4)$ (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z2.l2.phi
+    l4_isbarrel_3p1f:
+      type: Boolean
+      label: $\ell_4$ barrel (3P1F)
+      expression: ak.where(np.abs(objects['best_zllcandidate_3p1f'].z2.l2.pdgId) == 11, np.abs(objects['best_zllcandidate_3p1f'].z2.l2.eta) < 1.479, np.abs(objects['best_zllcandidate_3p1f'].z2.l2.eta) < 1.2)
+    l4_istight_3p1f:
+      type: Boolean
+      label: $\ell_4$ tight (3P1F)
+      expression: objects['best_zllcandidate_3p1f'].z2.l2.is_tight
+    l4_pdgid_3p1f:
+      type: IntCategory
+      categories: [11, 13]
+      label: $|$pdgId$(\ell_4)|$ (3P1F)
+      expression: np.abs(objects['best_zllcandidate_3p1f'].z2.l2.pdgId)
+    cjets_h_dphi_3p1f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 3.14159
+      label: $|\Delta\phi(\text{c-jet}, 4\ell)|$ (3P1F)
+      expression: np.abs((objects['cjets'].phi - ak.firsts((objects['best_zllcandidate_3p1f'].z1.p4 + objects['best_zllcandidate_3p1f'].z2.p4).phi) + np.pi) % (2 * np.pi) - np.pi)
+    # =========================================================================
+    # 2P2F region
+    # =========================================================================
+    m4l_2p2f:
+      type: Regular
+      bins: 50
+      start: 70
+      stop: 870
+      label: $m_{4\ell}$ (2P2F) [GeV]
+      expression: (objects['best_zllcandidate_2p2f'].z1.p4 + objects['best_zllcandidate_2p2f'].z2.p4).mass
+    pT_4l_2p2f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 300
+      label: $p_T(4\ell)$ (2P2F) [GeV]
+      expression: (objects['best_zllcandidate_2p2f'].z1.p4 + objects['best_zllcandidate_2p2f'].z2.p4).pt
+    eta_4l_2p2f:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(4\ell)$ (2P2F)
+      expression: (objects['best_zllcandidate_2p2f'].z1.p4 + objects['best_zllcandidate_2p2f'].z2.p4).eta
+    phi_4l_2p2f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(4\ell)$ (2P2F)
+      expression: (objects['best_zllcandidate_2p2f'].z1.p4 + objects['best_zllcandidate_2p2f'].z2.p4).phi
+    z1_mass_2p2f:
+      type: Regular
+      bins: 50
+      start: 40
+      stop: 120
+      label: $m_{Z1}$ (2P2F) [GeV]
+      expression: objects['best_zllcandidate_2p2f'].z1.p4.mass
+    z2_mass_2p2f:
+      type: Regular
+      bins: 50
+      start: 12
+      stop: 120
+      label: $m_{Z2}$ (2P2F) [GeV]
+      expression: objects['best_zllcandidate_2p2f'].z2.p4.mass
+    z1_pt_2p2f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 500
+      label: $p_T(Z_1)$ (2P2F) [GeV]
+      expression: objects['best_zllcandidate_2p2f'].z1.p4.pt
+    z1_eta_2p2f:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(Z_1)$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z1.p4.eta
+    z1_phi_2p2f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(Z_1)$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z1.p4.phi
+    z2_pt_2p2f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 500
+      label: $p_T(Z_2)$ (2P2F) [GeV]
+      expression: objects['best_zllcandidate_2p2f'].z2.p4.pt
+    z2_eta_2p2f:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(Z_2)$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z2.p4.eta
+    z2_phi_2p2f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(Z_2)$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z2.p4.phi
+    deltaR_ZZ_2p2f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 6
+      label: $\Delta R(Z_1, Z_2)$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z1.p4.delta_r(objects['best_zllcandidate_2p2f'].z2.p4)
+    z1_l1_pt_2p2f:
+      type: Regular
+      bins: 50
+      start: 5
+      stop: 300
+      label: $p_T(\ell_1^{Z_1})$ (2P2F) [GeV]
+      expression: objects['best_zllcandidate_2p2f'].z1.l1.pt
+    z1_l1_eta_2p2f:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: $\eta(\ell_1^{Z_1})$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z1.l1.eta
+    z1_l1_phi_2p2f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_1^{Z_1})$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z1.l1.phi
+    z1_l2_pt_2p2f:
+      type: Regular
+      bins: 50
+      start: 5
+      stop: 300
+      label: $p_T(\ell_2^{Z_1})$ (2P2F) [GeV]
+      expression: objects['best_zllcandidate_2p2f'].z1.l2.pt
+    z1_l2_eta_2p2f:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: $\eta(\ell_2^{Z_1})$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z1.l2.eta
+    z1_l2_phi_2p2f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_2^{Z_1})$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z1.l2.phi
+    z1_l1_pdgid_2p2f:
+      type: IntCategory
+      categories: [11, 13]
+      label: $Z_1$ $\ell_1$ $|$pdgId$|$ (2P2F)
+      expression: np.abs(objects['best_zllcandidate_2p2f'].z1.l1.pdgId)
+    l3_pt_2p2f:
+      type: Variable
+      edges: [5, 7, 10, 20, 30, 40, 50, 80]
+      label: $p_T(\ell_3)$ (2P2F) [GeV]
+      expression: objects['best_zllcandidate_2p2f'].z2.l1.pt
+    l3_eta_2p2f:
+      type: Regular
+      bins: 25
+      start: 0
+      stop: 2.5
+      label: $|\eta(\ell_3)|$ (2P2F)
+      expression: np.abs(objects['best_zllcandidate_2p2f'].z2.l1.eta)
+    l3_phi_2p2f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_3)$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z2.l1.phi
+    l3_isbarrel_2p2f:
+      type: Boolean
+      label: $\ell_3$ barrel (2P2F)
+      expression: ak.where(np.abs(objects['best_zllcandidate_2p2f'].z2.l1.pdgId) == 11, np.abs(objects['best_zllcandidate_2p2f'].z2.l1.eta) < 1.479, np.abs(objects['best_zllcandidate_2p2f'].z2.l1.eta) < 1.2)
+    l3_pdgid_2p2f:
+      type: IntCategory
+      categories: [11, 13]
+      label: $|$pdgId$(\ell_3)|$ (2P2F)
+      expression: np.abs(objects['best_zllcandidate_2p2f'].z2.l1.pdgId)
+    l4_pt_2p2f:
+      type: Variable
+      edges: [5, 7, 10, 20, 30, 40, 50, 80]
+      label: $p_T(\ell_4)$ (2P2F) [GeV]
+      expression: objects['best_zllcandidate_2p2f'].z2.l2.pt
+    l4_eta_2p2f:
+      type: Regular
+      bins: 25
+      start: 0
+      stop: 2.5
+      label: $|\eta(\ell_4)|$ (2P2F)
+      expression: np.abs(objects['best_zllcandidate_2p2f'].z2.l2.eta)
+    l4_phi_2p2f:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_4)$ (2P2F)
+      expression: objects['best_zllcandidate_2p2f'].z2.l2.phi
+    l4_isbarrel_2p2f:
+      type: Boolean
+      label: $\ell_4$ barrel (2P2F)
+      expression: ak.where(np.abs(objects['best_zllcandidate_2p2f'].z2.l2.pdgId) == 11, np.abs(objects['best_zllcandidate_2p2f'].z2.l2.eta) < 1.479, np.abs(objects['best_zllcandidate_2p2f'].z2.l2.eta) < 1.2)
+    l4_pdgid_2p2f:
+      type: IntCategory
+      categories: [11, 13]
+      label: $|$pdgId$(\ell_4)|$ (2P2F)
+      expression: np.abs(objects['best_zllcandidate_2p2f'].z2.l2.pdgId)
+    cjets_h_dphi_2p2f:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 3.14159
+      label: $|\Delta\phi(\text{c-jet}, 4\ell)|$ (2P2F)
+      expression: np.abs((objects['cjets'].phi - ak.firsts((objects['best_zllcandidate_2p2f'].z1.p4 + objects['best_zllcandidate_2p2f'].z2.p4).phi) + np.pi) % (2 * np.pi) - np.pi)
+    # =========================================================================
+    # SS region
+    # =========================================================================
+    m4l_sscr:
+      type: Regular
+      bins: 50
+      start: 70
+      stop: 870
+      label: $m_{4\ell}$ (SS) [GeV]
+      expression: (objects['best_zllcandidate_sscr'].z1.p4 + objects['best_zllcandidate_sscr'].z2.p4).mass
+    pT_4l_sscr:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 300
+      label: $p_T(4\ell)$ (SS) [GeV]
+      expression: (objects['best_zllcandidate_sscr'].z1.p4 + objects['best_zllcandidate_sscr'].z2.p4).pt
+    eta_4l_sscr:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(4\ell)$ (SS)
+      expression: (objects['best_zllcandidate_sscr'].z1.p4 + objects['best_zllcandidate_sscr'].z2.p4).eta
+    phi_4l_sscr:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(4\ell)$ (SS)
+      expression: (objects['best_zllcandidate_sscr'].z1.p4 + objects['best_zllcandidate_sscr'].z2.p4).phi
+    z1_mass_sscr:
+      type: Regular
+      bins: 50
+      start: 40
+      stop: 120
+      label: $m_{Z1}$ (SS) [GeV]
+      expression: objects['best_zllcandidate_sscr'].z1.p4.mass
+    z2_mass_sscr:
+      type: Regular
+      bins: 50
+      start: 12
+      stop: 120
+      label: $m_{Z2}$ (SS) [GeV]
+      expression: objects['best_zllcandidate_sscr'].z2.p4.mass
+    z1_pt_sscr:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 500
+      label: $p_T(Z_1)$ (SS) [GeV]
+      expression: objects['best_zllcandidate_sscr'].z1.p4.pt
+    z1_eta_sscr:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(Z_1)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z1.p4.eta
+    z1_phi_sscr:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(Z_1)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z1.p4.phi
+    z2_pt_sscr:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 500
+      label: $p_T(Z_2)$ (SS) [GeV]
+      expression: objects['best_zllcandidate_sscr'].z2.p4.pt
+    z2_eta_sscr:
+      type: Regular
+      bins: 50
+      start: -5
+      stop: 5
+      label: $\eta(Z_2)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.p4.eta
+    z2_phi_sscr:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(Z_2)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.p4.phi
+    deltaR_ZZ_sscr:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 6
+      label: $\Delta R(Z_1, Z_2)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z1.p4.delta_r(objects['best_zllcandidate_sscr'].z2.p4)
+    z1_l1_pt_sscr:
+      type: Regular
+      bins: 50
+      start: 5
+      stop: 300
+      label: $p_T(\ell_1^{Z_1})$ (SS) [GeV]
+      expression: objects['best_zllcandidate_sscr'].z1.l1.pt
+    z1_l1_eta_sscr:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: $\eta(\ell_1^{Z_1})$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z1.l1.eta
+    z1_l1_phi_sscr:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_1^{Z_1})$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z1.l1.phi
+    z1_l2_pt_sscr:
+      type: Regular
+      bins: 50
+      start: 5
+      stop: 300
+      label: $p_T(\ell_2^{Z_1})$ (SS) [GeV]
+      expression: objects['best_zllcandidate_sscr'].z1.l2.pt
+    z1_l2_eta_sscr:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: $\eta(\ell_2^{Z_1})$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z1.l2.eta
+    z1_l2_phi_sscr:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_2^{Z_1})$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z1.l2.phi
+    z1_l1_pdgid_sscr:
+      type: IntCategory
+      categories: [11, 13]
+      label: $Z_1$ $\ell_1$ $|$pdgId$|$ (SS)
+      expression: np.abs(objects['best_zllcandidate_sscr'].z1.l1.pdgId)
+    l3_pt_sscr:
+      type: Variable
+      edges: [5, 7, 10, 20, 30, 40, 50, 80]
+      label: $p_T(\ell_3)$ (SS) [GeV]
+      expression: objects['best_zllcandidate_sscr'].z2.l1.pt
+    l3_eta_sscr:
+      type: Regular
+      bins: 25
+      start: 0
+      stop: 2.5
+      label: $|\eta(\ell_3)|$ (SS)
+      expression: np.abs(objects['best_zllcandidate_sscr'].z2.l1.eta)
+    l3_phi_sscr:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_3)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.l1.phi
+    l3_isbarrel_sscr:
+      type: Boolean
+      label: $\ell_3$ barrel (SS)
+      expression: ak.where(np.abs(objects['best_zllcandidate_sscr'].z2.l1.pdgId) == 11, np.abs(objects['best_zllcandidate_sscr'].z2.l1.eta) < 1.479, np.abs(objects['best_zllcandidate_sscr'].z2.l1.eta) < 1.2)
+    l3_istight_sscr:
+      type: Boolean
+      label: $\ell_3$ tight (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.l1.is_tight
+    l3_pdgid_sscr:
+      type: IntCategory
+      categories: [11, 13]
+      label: $|$pdgId$(\ell_3)|$ (SS)
+      expression: np.abs(objects['best_zllcandidate_sscr'].z2.l1.pdgId)
+    l3_charge_sscr:
+      type: IntCategory
+      categories: [-1, 1]
+      label: charge$(\ell_3)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.l1.charge
+    l3_missing_hits_sscr:
+      type: Integer
+      start: 0
+      stop: 10
+      label: $\ell_3$ n_missing_hits (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.l1.lostHits
+    l4_pt_sscr:
+      type: Variable
+      edges: [5, 7, 10, 20, 30, 40, 50, 80]
+      label: $p_T(\ell_4)$ (SS) [GeV]
+      expression: objects['best_zllcandidate_sscr'].z2.l2.pt
+    l4_eta_sscr:
+      type: Regular
+      bins: 25
+      start: 0
+      stop: 2.5
+      label: $|\eta(\ell_4)|$ (SS)
+      expression: np.abs(objects['best_zllcandidate_sscr'].z2.l2.eta)
+    l4_phi_sscr:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: $\phi(\ell_4)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.l2.phi
+    l4_isbarrel_sscr:
+      type: Boolean
+      label: $\ell_4$ barrel (SS)
+      expression: ak.where(np.abs(objects['best_zllcandidate_sscr'].z2.l2.pdgId) == 11, np.abs(objects['best_zllcandidate_sscr'].z2.l2.eta) < 1.479, np.abs(objects['best_zllcandidate_sscr'].z2.l2.eta) < 1.2)
+    l4_istight_sscr:
+      type: Boolean
+      label: $\ell_4$ tight (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.l2.is_tight
+    l4_pdgid_sscr:
+      type: IntCategory
+      categories: [11, 13]
+      label: $|$pdgId$(\ell_4)|$ (SS)
+      expression: np.abs(objects['best_zllcandidate_sscr'].z2.l2.pdgId)
+    l4_charge_sscr:
+      type: IntCategory
+      categories: [-1, 1]
+      label: charge$(\ell_4)$ (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.l2.charge
+    l4_missing_hits_sscr:
+      type: Integer
+      start: 0
+      stop: 10
+      label: $\ell_4$ n_missing_hits (SS)
+      expression: objects['best_zllcandidate_sscr'].z2.l2.lostHits
+    zll_mass_4e_sscr:
+      type: Regular
+      bins: 40
+      start: 70
+      stop: 870
+      label: $m_{4e}$ (SS) [GeV]
+      expression: objects['zll_mass_4e_sscr']
+    zll_mass_2e2mu_sscr:
+      type: Regular
+      bins: 40
+      start: 70
+      stop: 870
+      label: $m_{2e2\mu}$ (SS) [GeV]
+      expression: objects['zll_mass_2e2mu_sscr']
+    zll_mass_2mu2e_sscr:
+      type: Regular
+      bins: 40
+      start: 70
+      stop: 870
+      label: $m_{2\mu2e}$ (SS) [GeV]
+      expression: objects['zll_mass_2mu2e_sscr']
+    zll_mass_4mu_sscr:
+      type: Regular
+      bins: 40
+      start: 70
+      stop: 870
+      label: $m_{4\mu}$ (SS) [GeV]
+      expression: objects['zll_mass_4mu_sscr']
+    # =========================================================================
+    # jets (per event / per jet; parquet keeps the leading jet for per-jet branches)
+    # =========================================================================
+    jet_multiplicity:
+      type: Integer
+      start: 0
+      stop: 14
+      label: $N_{jets}$
+      expression: ak.num(objects['jets'])
+    n_cjet:
+      type: Integer
+      start: 0
+      stop: 14
+      label: $N_{c\text{-}jets}$
+      expression: ak.num(objects['cjets'])
+    jet_ht:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1000
+      label: $H_T$ (jets) [GeV]
+      expression: ak.sum(objects['jets'].pt, axis=1)
+    cjet_HT:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1000
+      label: $H_T$ (c-jets) [GeV]
+      expression: ak.sum(objects['cjets'].pt, axis=1)
+    nSV:
+      type: Integer
+      start: 0
+      stop: 10
+      label: $N_{SV}$
+      expression: ak.num(events.SV)
+    jet_pt:
+      type: Regular
+      bins: 50
+      start: 20
+      stop: 500
+      label: Jets $p_T$ [GeV]
+      expression: objects['jets'].pt
+    jet_eta:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: Jets $\eta$
+      expression: objects['jets'].eta
+    jet_phi:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: Jets $\phi$
+      expression: objects['jets'].phi
+    jet_btagPNetB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: Jets PNet B
+      expression: objects['jets'].btagPNetB
+    jet_btagPNetCvL:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: Jets PNet CvL
+      expression: objects['jets'].btagPNetCvL
+    jet_btagPNetCvB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: Jets PNet CvB
+      expression: objects['jets'].btagPNetCvB
+    jet_ctag2d_wp:
+      type: IntCategory
+      categories: [-1, 0, 40, 41, 42, 43, 44, 50, 51, 52, 53, 54]
+      label: Jets 2D c-tag category (0=L0, 4x=Cx, 5x=Bx)
+      expression: objects['jets'].ctag2d_wp
+    cjets_pt:
+      type: Regular
+      bins: 50
+      start: 20
+      stop: 500
+      label: c-jets $p_T$ [GeV]
+      expression: objects['cjets'].pt
+    cjets_eta:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: c-jets $\eta$
+      expression: objects['cjets'].eta
+    cjets_phi:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: c-jets $\phi$
+      expression: objects['cjets'].phi
+    cjets_btagPNetB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: c-jets PNet B
+      expression: objects['cjets'].btagPNetB
+    cjets_btagPNetCvL:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: c-jets PNet CvL
+      expression: objects['cjets'].btagPNetCvL
+    cjets_btagPNetCvB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: c-jets PNet CvB
+      expression: objects['cjets'].btagPNetCvB
+    cjets_ctag2d_wp:
+      type: IntCategory
+      categories: [-1, 0, 40, 41, 42, 43, 44, 50, 51, 52, 53, 54]
+      label: c-jets 2D c-tag category (0=L0, 4x=Cx, 5x=Bx)
+      expression: objects['cjets'].ctag2d_wp
+    # =========================================================================
+    # leading jets 1-3 and leading c-jet (one number per event)
+    # =========================================================================
+    jet1_pt:
+      type: Regular
+      bins: 50
+      start: 20
+      stop: 500
+      label: jet 1 $p_T$ [GeV]
+      expression: objects['jets'].pt[:, 0:1]
+    jet1_eta:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: jet 1 $\eta$
+      expression: objects['jets'].eta[:, 0:1]
+    jet1_phi:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: jet 1 $\phi$
+      expression: objects['jets'].phi[:, 0:1]
+    jet1_btagPNetB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 1 PNet B
+      expression: objects['jets'].btagPNetB[:, 0:1]
+    jet1_btagPNetCvL:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 1 PNet CvL
+      expression: objects['jets'].btagPNetCvL[:, 0:1]
+    jet1_btagPNetCvB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 1 PNet CvB
+      expression: objects['jets'].btagPNetCvB[:, 0:1]
+    jet1_ctag2d_wp:
+      type: IntCategory
+      categories: [-1, 0, 40, 41, 42, 43, 44, 50, 51, 52, 53, 54]
+      label: jet 1 2D c-tag category (0=L0, 4x=Cx, 5x=Bx)
+      expression: objects['jets'].ctag2d_wp[:, 0:1]
+    jet2_pt:
+      type: Regular
+      bins: 50
+      start: 20
+      stop: 500
+      label: jet 2 $p_T$ [GeV]
+      expression: objects['jets'].pt[:, 1:2]
+    jet2_eta:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: jet 2 $\eta$
+      expression: objects['jets'].eta[:, 1:2]
+    jet2_phi:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: jet 2 $\phi$
+      expression: objects['jets'].phi[:, 1:2]
+    jet2_btagPNetB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 2 PNet B
+      expression: objects['jets'].btagPNetB[:, 1:2]
+    jet2_btagPNetCvL:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 2 PNet CvL
+      expression: objects['jets'].btagPNetCvL[:, 1:2]
+    jet2_btagPNetCvB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 2 PNet CvB
+      expression: objects['jets'].btagPNetCvB[:, 1:2]
+    jet2_ctag2d_wp:
+      type: IntCategory
+      categories: [-1, 0, 40, 41, 42, 43, 44, 50, 51, 52, 53, 54]
+      label: jet 2 2D c-tag category (0=L0, 4x=Cx, 5x=Bx)
+      expression: objects['jets'].ctag2d_wp[:, 1:2]
+    jet3_pt:
+      type: Regular
+      bins: 50
+      start: 20
+      stop: 500
+      label: jet 3 $p_T$ [GeV]
+      expression: objects['jets'].pt[:, 2:3]
+    jet3_eta:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: jet 3 $\eta$
+      expression: objects['jets'].eta[:, 2:3]
+    jet3_phi:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: jet 3 $\phi$
+      expression: objects['jets'].phi[:, 2:3]
+    jet3_btagPNetB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 3 PNet B
+      expression: objects['jets'].btagPNetB[:, 2:3]
+    jet3_btagPNetCvL:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 3 PNet CvL
+      expression: objects['jets'].btagPNetCvL[:, 2:3]
+    jet3_btagPNetCvB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: jet 3 PNet CvB
+      expression: objects['jets'].btagPNetCvB[:, 2:3]
+    jet3_ctag2d_wp:
+      type: IntCategory
+      categories: [-1, 0, 40, 41, 42, 43, 44, 50, 51, 52, 53, 54]
+      label: jet 3 2D c-tag category (0=L0, 4x=Cx, 5x=Bx)
+      expression: objects['jets'].ctag2d_wp[:, 2:3]
+    cjet1_pt:
+      type: Regular
+      bins: 50
+      start: 20
+      stop: 500
+      label: c-jet 1 $p_T$ [GeV]
+      expression: objects['cjets'].pt[:, 0:1]
+    cjet1_eta:
+      type: Regular
+      bins: 50
+      start: -2.5
+      stop: 2.5
+      label: c-jet 1 $\eta$
+      expression: objects['cjets'].eta[:, 0:1]
+    cjet1_phi:
+      type: Regular
+      bins: 50
+      start: -3.14159
+      stop: 3.14159
+      label: c-jet 1 $\phi$
+      expression: objects['cjets'].phi[:, 0:1]
+    cjet1_btagPNetB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: c-jet 1 PNet B
+      expression: objects['cjets'].btagPNetB[:, 0:1]
+    cjet1_btagPNetCvL:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: c-jet 1 PNet CvL
+      expression: objects['cjets'].btagPNetCvL[:, 0:1]
+    cjet1_btagPNetCvB:
+      type: Regular
+      bins: 50
+      start: 0
+      stop: 1
+      label: c-jet 1 PNet CvB
+      expression: objects['cjets'].btagPNetCvB[:, 0:1]
+    cjet1_ctag2d_wp:
+      type: IntCategory
+      categories: [-1, 0, 40, 41, 42, 43, 44, 50, 51, 52, 53, 54]
+      label: c-jet 1 2D c-tag category (0=L0, 4x=Cx, 5x=Bx)
+      expression: objects['cjets'].ctag2d_wp[:, 0:1]

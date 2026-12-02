@@ -1,11 +1,22 @@
 import os
 import shutil
+import tempfile
 import pathlib
 import awkward as ak
 import pyarrow as pa
 import pyarrow.parquet as pq
 from typing import List, Optional
 from analysis.filesets.utils import get_dataset_config
+
+
+def _local_tmp_file(fname: str) -> str:
+    """
+    Local scratch path for writing the parquet file before copying it to its
+    destination: node-local temp dir (TMPDIR if set, else /tmp) instead of the
+    working directory (avoids AFS quota / slow shared-fs writes). The PID prefix
+    keeps names unique when several jobs on the same node write the same chunk name.
+    """
+    return os.path.join(tempfile.gettempdir(), f"{os.getpid()}_{fname}")
 
 
 def _fix_null(typ):
@@ -45,11 +56,7 @@ def dump_pa_table(
                 "Install XRootD python bindings with: conda install -c conda-forge xroot"
             ) from err
 
-    local_file = (
-        os.path.abspath(os.path.join(".", fname))
-        if xrootd
-        else os.path.join(".", fname)
-    )
+    local_file = _local_tmp_file(fname)
 
     merged_subdirs = "/".join(subdirs) if xrootd else os.path.sep.join(subdirs)
 
@@ -85,34 +92,38 @@ def dump_pa_table(
         table = table.replace_schema_metadata(existing)
 
     # Replace null types with concrete nullable types before writing.
+    # (keep the schema metadata: cast() to a schema without it drops sumw/xsec/era)
     new_schema = pa.schema(
-        [pa.field(f.name, _fix_null(f.type), nullable=True) for f in table.schema]
+        [pa.field(f.name, _fix_null(f.type), nullable=True) for f in table.schema],
+        metadata=table.schema.metadata,
     )
     table = table.cast(new_schema)
 
-    pq.write_table(table, local_file)
+    try:
+        pq.write_table(table, local_file)
 
-    if xrootd:
-        copyproc = XRootD.client.CopyProcess()
-        copyproc.add_job(local_file, destination, force=True)
-        copyproc.prepare()
+        if xrootd:
+            copyproc = XRootD.client.CopyProcess()
+            copyproc.add_job(local_file, destination, force=True)
+            copyproc.prepare()
 
-        status, response = copyproc.run()
+            status, response = copyproc.run()
 
-        if status.status != 0:
-            raise Exception(status.message)
+            if status.status != 0:
+                raise Exception(status.message)
 
-        del copyproc
+            del copyproc
 
-    else:
-        dirname = os.path.dirname(destination)
-        pathlib.Path(dirname).mkdir(parents=True, exist_ok=True)
+        else:
+            dirname = os.path.dirname(destination)
+            pathlib.Path(dirname).mkdir(parents=True, exist_ok=True)
 
-        shutil.copy(local_file, destination)
+            shutil.copy(local_file, destination)
 
-        assert os.path.isfile(destination)
-
-    pathlib.Path(local_file).unlink()
+            assert os.path.isfile(destination)
+    finally:
+        # always remove the temporary file, also if the write or copy failed
+        pathlib.Path(local_file).unlink(missing_ok=True)
 
 
 # Function taken from HiggsDNA
@@ -140,32 +151,31 @@ def dump_ak_array(
             raise ImportError(
                 "Install XRootD python bindings with: conda install -c conda-forge xroot"
             ) from err
-    local_file = (
-        os.path.abspath(os.path.join(".", fname))
-        if xrootd
-        else os.path.join(".", fname)
-    )
+    local_file = _local_tmp_file(fname)
     merged_subdirs = "/".join(subdirs) if xrootd else os.path.sep.join(subdirs)
     destination = (
         location + merged_subdirs + f"/{fname}"
         if xrootd
         else os.path.join(location, os.path.join(merged_subdirs, fname))
     )
-    ak.to_parquet(ak.fill_none(akarr, [], axis=0), local_file)
-    if xrootd:
-        copyproc = XRootD.client.CopyProcess()
-        copyproc.add_job(local_file, destination, force=True)
-        copyproc.prepare()
-        status, response = copyproc.run()
-        if status.status != 0:
-            raise Exception(status.message)
-        del copyproc
-    else:
-        dirname = os.path.dirname(destination)
-        pathlib.Path(dirname).mkdir(parents=True, exist_ok=True)
-        shutil.copy(local_file, destination)
-        assert os.path.isfile(destination)
-    pathlib.Path(local_file).unlink()
+    try:
+        ak.to_parquet(ak.fill_none(akarr, [], axis=0), local_file)
+        if xrootd:
+            copyproc = XRootD.client.CopyProcess()
+            copyproc.add_job(local_file, destination, force=True)
+            copyproc.prepare()
+            status, response = copyproc.run()
+            if status.status != 0:
+                raise Exception(status.message)
+            del copyproc
+        else:
+            dirname = os.path.dirname(destination)
+            pathlib.Path(dirname).mkdir(parents=True, exist_ok=True)
+            shutil.copy(local_file, destination)
+            assert os.path.isfile(destination)
+    finally:
+        # always remove the temporary file, also if the write or copy failed
+        pathlib.Path(local_file).unlink(missing_ok=True)
 
 
 def dump_parquet(

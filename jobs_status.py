@@ -429,7 +429,12 @@ def get_jobs_info(
 
         jobnum[dataset] = jobnum_path.read_text(encoding="utf-8").splitlines()
 
-        output_files = list((output_dir / dataset).glob(f"*.{output_format}"))
+        # submit.py saves <dataset>_<job>.coffea at the very end of every job, for
+        # BOTH output formats. In parquet mode the parquets go elsewhere
+        # (<workflow>/<year>/<dataset>_<job>/<category>/*.parquet, and none at all
+        # for a chunk with no selected events), so the .coffea file is the
+        # reliable "job finished" marker in both cases.
+        output_files = list((output_dir / dataset).glob("*.coffea"))
         jobnum_done[dataset] = [
             path.stem.replace(f"{dataset}_", "") for path in output_files
         ]
@@ -581,6 +586,15 @@ def file_identity(url: str) -> str:
     return path[path.index(marker) :]
 
 
+# Global/regional XRootD redirectors: they forward to whichever site holds a
+# replica, so they cannot be mapped to (or blacklisted as) a single CMS site.
+XROOTD_REDIRECTORS = {
+    "root://cms-xrd-global.cern.ch",
+    "root://cmsxrootd.fnal.gov",
+    "root://xrootd-cms.infn.it",
+}
+
+
 class UnmappedXRootDError(RuntimeError):
     """A ROOT file in an error log has no known CMS site mapping."""
 
@@ -593,6 +607,10 @@ def require_mapped_root_sites(root_urls: set[str], context: str) -> set[str]:
     for url in sorted(root_urls):
         match = endpoint_pattern.match(url)
         endpoint = match.group(0) if match else None
+        if endpoint in XROOTD_REDIRECTORS:
+            # a redirector is not a storage site: nothing to blacklist, just skip it
+            print(f"[{context}] Skipping redirector URL (no site to blacklist): {url}")
+            continue
         if endpoint not in xroot_to_site:
             unknown.append(
                 f"[{context}] Could not find the site associated with ROOT file {url} (endpoint: {endpoint or 'unknown'})."

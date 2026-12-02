@@ -213,26 +213,31 @@ class ObjectSelector:
         fsr_photons_padded = ak.pad_none(fsr_photons, 1, axis=1)
         matched_photons = ak.mask(fsr_photons_padded[safe_fsr_idx], valid_fsr)
 
+        lepton_fields = {
+            "pt": leptons.pt,
+            "eta": leptons.eta,
+            "phi": leptons.phi,
+            "mass": leptons.mass,
+            "charge": leptons.charge,
+            "pdgId": leptons.pdgId,
+            "pfRelIso03_all": leptons.pfRelIso03_all,
+            "idx": ak.local_index(leptons, axis=1),
+            "fsr_idx": leptons.fsr_idx,
+            "is_loose": leptons.is_loose,
+            "is_relaxed": leptons.is_relaxed,
+            "is_tight": leptons.is_tight,
+            "lostHits": leptons.lostHits,
+            "sip3d": leptons.sip3d,
+            "mvaHZZIso": leptons.mvaHZZIso,
+            "isPFcand": leptons.isPFcand,
+            "highPtId": leptons.highPtId,
+        }
+        # keep gen-level origin of the lepton (MC only; absent in data) so the
+        # Z+l workflows can histogram the probe's truth flavour
+        if "genPartFlav" in leptons.fields:
+            lepton_fields["genPartFlav"] = leptons.genPartFlav
         leptons = ak.zip(
-            {
-                "pt": leptons.pt,
-                "eta": leptons.eta,
-                "phi": leptons.phi,
-                "mass": leptons.mass,
-                "charge": leptons.charge,
-                "pdgId": leptons.pdgId,
-                "pfRelIso03_all": leptons.pfRelIso03_all,
-                "idx": ak.local_index(leptons, axis=1),
-                "fsr_idx": leptons.fsr_idx,
-                "is_loose": leptons.is_loose,
-                "is_relaxed": leptons.is_relaxed,
-                "is_tight": leptons.is_tight,
-                "lostHits": leptons.lostHits,
-                "sip3d": leptons.sip3d,
-                "mvaHZZIso": leptons.mvaHZZIso,
-                "isPFcand": leptons.isPFcand,
-                "highPtId": leptons.highPtId,
-            },
+            lepton_fields,
             with_name="PtEtaPhiMCandidate",
             behavior=candidate.behavior,
         )

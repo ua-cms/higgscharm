@@ -267,38 +267,42 @@ class CoffeaPlotter:
             "ztomumu": rf"$ Z \rightarrow \mu \mu$ events",
         }
         if self.workflow.startswith("zplusl_"):
-            zplusl_method = {
-                "zplusl_os": "(OS)",
-                "zplusl_ss": "(SS)",
+            # method from the workflow name (zplusl_os*, zplusl_ss*), variant suffix
+            # (maximal/minimal/intermediate/...) and jet requirement from the category
+            # name (electron, muon_1jet, electron_cjet, ...)
+            method = "(SS)" if self.workflow.startswith("zplusl_ss") else "(OS)"
+            is_electron = category.startswith("electron")
+            flavor = "e" if is_electron else r"\mu"
+            jet_text = {
+                "1jet": r", $\geq 1$ jet",
+                "cjet": r", $\geq 1$ c-jet",
             }
-            zplusl_text = {
-                "electron": rf"$Z+e$ {zplusl_method[self.workflow]} events",
-                "muon": rf"$Z+\mu$ {zplusl_method[self.workflow]} events",
-            }
+            suffix = category.split("_", 1)[1] if "_" in category else ""
+            zplusl_text = rf"$Z+{flavor}$ {method} events" + jet_text.get(suffix, "")
             if self.pass_axis:
-                zplusl_text = {
-                    "electron": f"$Z+e$ {zplusl_method[self.workflow]} events with $e$ passing selection",
-                    "muon": f"$Z+\mu$ {zplusl_method[self.workflow]} events with $\mu$ passing selection",
-                }
-            zplusl_text_map = {
-                "zplusl_os": zplusl_text[category],
-                "zplusl_ss": zplusl_text[category],
-                "zplusl_ss_maximal": zplusl_text[category] + " (maximal)",
-                "zplusl_ss_minimal": zplusl_text[category] + " (minimal)",
-                "zplusl_ss_intermediate": zplusl_text[category] + " (intermediate)",
-            }
-            text_map = {**text_map, **zplusl_text_map}
+                zplusl_text += rf" with ${flavor}$ passing selection"
+            variant = self.workflow.split("_", 2)[2] if self.workflow.count("_") >= 2 else ""
+            if variant:
+                zplusl_text += f" ({variant})"
+            text_map = {**text_map, self.workflow: zplusl_text}
 
         if self.workflow.startswith("zplusll"):
-            zplusll_text_map = {
-                "zplusll_os": (
-                    "3P+1F control sample"
-                    if "1fcr" in variable
-                    else "2P+2F control sample"
-                ),
-                "zplusll_ss": "SS-SF control sample",
-            }
-            text_map = {**text_map, **zplusll_text_map}
+            if self.workflow.startswith("zplusll_ss"):
+                zplusll_text = "SS-SF control sample"
+            elif "1fcr" in variable or "3p1f" in variable:
+                zplusll_text = "3P+1F control sample"
+            elif "2fcr" in variable or "2p2f" in variable:
+                zplusll_text = "2P+2F control sample"
+            elif "3P1F" in category:
+                zplusll_text = "3P+1F control sample"
+            else:
+                zplusll_text = "2P+2F control sample"
+            # jet requirement from the category name (e.g. CR_3P1F_cjet)
+            if category.endswith("_1jet"):
+                zplusll_text += r", $\geq 1$ jet"
+            elif category.endswith("_cjet"):
+                zplusll_text += r", $\geq 1$ c-jet"
+            text_map = {**text_map, self.workflow: zplusll_text}
 
         if self.workflow == "zzto4l":
             zzto4l_identifier = {
@@ -335,9 +339,9 @@ class CoffeaPlotter:
         xlabel = self.histogram_config.axes[variable].label
 
         if self.workflow.startswith("zplusl_"):
-            if category == "electron":
+            if category.startswith("electron"):
                 xlabel = xlabel.replace(r"\ell", r"e")
-            elif category == "muon":
+            elif category.startswith("muon"):
                 xlabel = xlabel.replace(r"\ell", r"\mu")
 
         if add_ratio:
@@ -748,7 +752,11 @@ class CoffeaPlotter:
             transform=ax.transAxes,
             fontsize=18,
         )
-        xlabel = "$p_T(e)$ [GeV]" if category == "electron" else "$p_T(\mu)$ [GeV]"
+        xlabel = (
+            "$p_T(e)$ [GeV]"
+            if category.startswith("electron")
+            else r"$p_T(\mu)$ [GeV]"
+        )
         ax.set(ylim=ylim, xlabel=xlabel)
         ax.set_ylabel("Fake rate")
         output_path = Path(f"{self.output_dir}/{category}")
@@ -757,3 +765,87 @@ class CoffeaPlotter:
         fig.savefig(
             f"{output_path}/{self.workflow}_{category}_FR_{self.year}.{extension}"
         )
+        plt.close(fig)
+        self.save_fake_rate(category)
+
+    def save_fake_rate(self, category):
+        """
+        Write the fake rate FR = pass / (pass + fail) of this category to
+        <output_dir>/<category>/fake_rate_<category>_<year>.json, read by
+        scripts_OS/estimate_zx_background.py.
+
+        Nominal FR is (Data - WZ); the data-only FR is stored too, for comparison.
+        Binning: the probe pT edges of the workflow x {barrel, endcap}, where barrel
+        uses the same flavour-dependent definition as the Z+X region
+        (|eta| < 1.479 for electrons, < 1.2 for muons).
+        Bins with no usable FR (empty or negative denominator after the WZ
+        subtraction, or FR outside [0, 1)) are filled with the value of the
+        nearest valid pT bin of the same eta region, and flagged in 'filled'.
+        """
+        import json
+
+        def region(process, barrel):
+            return self.processed_histograms[process]["probe_lepton"][
+                {"variation": "nominal", "category": category, "is_barrel_lepton": barrel}
+            ].project("probe_lepton_pt", "is_passing_lepton")
+
+        out = {
+            "workflow": self.workflow,
+            "year": self.year,
+            "category": category,
+            "flavour": "electron" if category.startswith("electron") else "muon",
+            "err_definition": "ZZAnalysis_OSmethod",
+            "pt_edges": None,
+        }
+        for name, barrel in (("barrel", True), ("endcap", False)):
+            data = region("Data", barrel)
+            sub = data + (region("WZ", barrel) * -1)
+            out["pt_edges"] = [float(e) for e in data.axes["probe_lepton_pt"].edges]
+
+            # pass / fail after the WZ subtraction; negative counts set to 0
+            # (ZZAnalysis OSmethod::SaveFRHistos with remove_negative_bins = true)
+            n_p = np.clip(sub[{"is_passing_lepton": True}].values(), 0, None)
+            n_f = np.clip(sub[{"is_passing_lepton": False}].values(), 0, None)
+            var_p = sub[{"is_passing_lepton": True}].variances()
+            var_f = sub[{"is_passing_lepton": False}].variances()
+            num, den = n_p, n_p + n_f
+            d_num = data[{"is_passing_lepton": True}].values()
+            d_den = data[{"is_passing_lepton": sum}].values()
+            with np.errstate(divide="ignore", invalid="ignore"):
+                fr = num / den
+                # OSmethod::ProduceFakeRates error:
+                # sqrt( (NF/(NP+NF)^2)^2 var(NP) + (NP/(NP+NF)^2)^2 var(NF) )
+                err = np.sqrt((n_f / den**2) ** 2 * var_p + (n_p / den**2) ** 2 * var_f)
+                fr_data = d_num / d_den
+
+            valid = np.isfinite(fr) & (den > 0) & (fr >= 0) & (fr < 1)
+            filled = ~valid
+            if valid.any():
+                idx = np.flatnonzero(valid)
+                for i in np.flatnonzero(filled):
+                    j = idx[np.argmin(np.abs(idx - i))]
+                    fr[i], err[i] = fr[j], err[j]
+            else:
+                fr[:], err[:] = 0.0, 0.0
+            if filled.any():
+                logging.warning(
+                    f"[{category} {name}] FR filled from neighbouring pT bins "
+                    f"(empty/unphysical): bins {np.flatnonzero(filled).tolist()}"
+                )
+            out[name] = {
+                "fake_rate": np.nan_to_num(fr).tolist(),
+                "fake_rate_err": np.nan_to_num(err).tolist(),
+                "fake_rate_data": np.nan_to_num(fr_data).tolist(),
+                "n_den_data": d_den.tolist(),
+                "n_den_data_minus_wz": den.tolist(),
+                "n_pass_data_minus_wz": n_p.tolist(),
+                "n_fail_data_minus_wz": n_f.tolist(),
+                "filled": filled.tolist(),
+            }
+
+        output_path = Path(f"{self.output_dir}/{category}")
+        output_path.mkdir(parents=True, exist_ok=True)
+        fname = output_path / f"fake_rate_{category}_{self.year}.json"
+        with open(fname, "w") as f:
+            json.dump(out, f, indent=2)
+        logging.info(f"fake rate saved to {fname}")

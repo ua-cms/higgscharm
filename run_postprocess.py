@@ -264,7 +264,8 @@ if __name__ == "__main__":
             # Apply the sample normalization consistently to every histogram.
             report_str = f"{sample} xsec [pb]: {xsec} sumw: {sumw} weight: {weight}"
             logging.info(report_str)
-            histograms_to_scale = outputs[sample]["histograms"]
+            # parquet-mode outputs carry only metadata (sumw, cutflows), no histograms
+            histograms_to_scale = outputs[sample].get("histograms", {})
             for entry in histograms_to_scale:
                 scaled_histograms[sample][entry] = histograms_to_scale[entry] * weight
 

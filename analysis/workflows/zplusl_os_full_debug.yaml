@@ -1,0 +1,269 @@
+# =============================================================================
+# Z + l fake-rate measurement, OS-method phase space
+#   Z1: 2 tight OSSF leptons, |m(ll) - mZ| < 7 GeV
+#   + exactly one extra relaxed lepton (the probe), PuppiMET < 25, no ZZ candidate
+#
+# Categories:
+#   electron / muon            : inclusive FR (baseline, most statistics)
+#   electron_1jet / muon_1jet  : >= 1 jet (environment check)
+#   electron_cjet / muon_cjet  : >= 1 c-jet, 2D definition (category != L0)
+# QCD veto (OS pair with probe, m <= 4 GeV) is applied inside select_other_relaxed_leptons
+#
+# Changes w.r.t. your version are marked [CHANGED] / [ADDED].
+# Output: coffea histograms (default). FR is computed offline with fakerate_tools.py.
+# =============================================================================
+datasets:
+  data:
+    - muon
+    - double_muon
+    - electron
+    - double_electron
+    - muon_electron
+  mc:
+    - dy_nlo
+    - wz
+    - tt_semileptonic
+    - qqtozz          # ZZ with a lost lepton (prompt probe); stack/MC composition only, NOT subtracted in the FR (WZ only)
+    - ggtozz          # [ADDED]
+object_selection:
+  muons:
+    field: events.Muon
+    add_cut:
+      is_loose:
+        - events.Muon.pt > 5
+        - np.abs(events.Muon.eta) < 2.4
+        - np.abs(events.Muon.dxy) < 0.5
+        - np.abs(events.Muon.dz) < 1
+        - events.Muon.isGlobal | events.Muon.isTracker   # [CHANGED] same as SR/CR (nStations removed)
+      is_relaxed:
+        - objects['muons'].is_loose
+        - np.abs(events.Muon.sip3d) < 4
+      is_tight:
+        - objects['muons'].is_loose
+        - objects['muons'].is_relaxed
+        - events.Muon.isPFcand | ((events.Muon.highPtId > 0) & (events.Muon.pt > 200))
+        # isolation (pfRelIso03_all < 0.35 after FSR subtraction) is applied in select_zzto4l_leptons
+  electrons:
+    field: events.Electron
+    add_cut:
+      is_loose:
+        - events.Electron.pt > 7
+        - np.abs(events.Electron.eta) < 2.5
+        - np.abs(events.Electron.dxy) < 0.5
+        - np.abs(events.Electron.dz) < 1
+      is_relaxed:
+        - objects['electrons'].is_loose
+        - np.abs(events.Electron.sip3d) < 4
+      is_tight:
+        - objects['electrons'].is_loose
+        - objects['electrons'].is_relaxed
+        - working_points.electron_id(events, 'bdt')
+    cuts:
+      - delta_r_higher(events.Electron, objects['muons'], 0.05)   # [CHANGED] re-enabled, same as SR/CR
+  fsr_photons:
+    field: events.FsrPhoton
+    cuts:
+      - events.FsrPhoton.pt > 2
+      - np.abs(events.FsrPhoton.eta) < 2.4
+      - events.FsrPhoton.relIso03 < 1.8
+  leptons:
+    field: select_zzto4l_leptons
+  zcandidates:
+    field: select_zcandidates
+    add_cut:
+      is_ossf:
+        - objects['zcandidates'].l1.pdgId == -objects['zcandidates'].l2.pdgId
+        - ((objects['zcandidates'].l1.p4.pt > 10) & (objects['zcandidates'].l2.p4.pt > 20)) | ((objects['zcandidates'].l1.p4.pt > 20) & (objects['zcandidates'].l2.p4.pt > 10))
+        - objects['zcandidates'].p4.mass > 12
+      is_sr:
+        - objects['zcandidates'].is_ossf
+        - (1*objects['zcandidates'].l1.is_tight + 1*objects['zcandidates'].l2.is_tight) == 2
+    cuts:
+      - objects['zcandidates'].is_sr
+      - np.abs(objects['zcandidates'].p4.mass - 91.1876) < 7
+  best_zcandidates:
+    field: select_best_zcandidate
+  zzcandidates:
+    field: select_zzcandidates
+  other_relaxed_leptons:
+    field: select_other_relaxed_leptons
+    add_cut:
+      is_barrel:
+        - ak.where(np.abs(objects['other_relaxed_leptons'].pdgId) == 11, np.abs(objects['other_relaxed_leptons'].eta) < 1.479, np.abs(objects['other_relaxed_leptons'].eta) < 1.2)
+  # jets are cleaned against ALL loose leptons (objects['leptons']), which already
+  # includes the probe (other_relaxed_leptons is a subset of leptons)
+  jets:
+    field: events.Jet
+    cuts:
+      - events.Jet.pt > 20
+      - np.abs(events.Jet.eta) < 2.5
+      - working_points.jet_id(events, year, 'tightlepveto')
+      - delta_r_higher(events.Jet, objects['leptons'], 0.4)
+  cjets:
+    field: events.Jet
+    cuts:
+      - events.Jet.pt > 20
+      - np.abs(events.Jet.eta) < 2.5
+      - working_points.jet_id(events, year, 'tightlepveto')
+      - delta_r_higher(events.Jet, objects['leptons'], 0.4)
+      - working_points.jet_ctagging_2d(events, 'loose', year)   # 2D: category != L0
+event_selection:
+  hlt_paths:
+    - SingleMu
+    - DiMu
+    - TriMu
+    - SingleEle
+    - DiEle
+    - MuEle
+  selections:
+    trigger: get_zzto4l_trigger_mask(events, hlt_paths, dataset, year)
+    lumimask: get_lumi_mask(events, year)
+    atleast_one_goodvertex: events.PV.npvsGood > 0
+    met_filters: get_metfilters_mask(events, year)
+    # events.MET holds the corrected PuppiMET after object corrections (jec + met phi);
+    # events.PuppiMET is the uncorrected NanoAOD branch
+    met_25: events.MET.pt < 25
+    no_zzcandidates: ak.num(objects['zzcandidates']) == 0
+    one_relaxed_lepton: ak.num(objects['other_relaxed_leptons']) == 1
+    atleast_one_zcandidate: ak.num(objects['zcandidates']) >= 1
+    ele_flavor: ak.all(np.abs(objects['other_relaxed_leptons'].pdgId) == 11, axis=1)
+    mu_flavor: ak.all(np.abs(objects['other_relaxed_leptons'].pdgId) == 13, axis=1)
+    atleast_one_jet: ak.num(objects['jets']) >= 1     # [ADDED]
+    atleast_one_cjet: ak.num(objects['cjets']) >= 1
+  categories:
+    # [ADDED] inclusive FR (baseline)
+    electron:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - met_25
+      - no_zzcandidates
+      - atleast_one_zcandidate
+      - one_relaxed_lepton
+      - ele_flavor
+    muon:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - met_25
+      - no_zzcandidates
+      - atleast_one_zcandidate
+      - one_relaxed_lepton
+      - mu_flavor
+    # [ADDED] >= 1 jet
+    electron_1jet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - met_25
+      - no_zzcandidates
+      - atleast_one_zcandidate
+      - one_relaxed_lepton
+      - ele_flavor
+      - atleast_one_jet
+    muon_1jet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - met_25
+      - no_zzcandidates
+      - atleast_one_zcandidate
+      - one_relaxed_lepton
+      - mu_flavor
+      - atleast_one_jet
+    # [CHANGED] your two categories, renamed: >= 1 c-jet (2D, as in SR)
+    electron_cjet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - met_25
+      - no_zzcandidates
+      - atleast_one_zcandidate
+      - one_relaxed_lepton
+      - ele_flavor
+      - atleast_one_cjet
+    muon_cjet:
+      - trigger
+      - lumimask
+      - atleast_one_goodvertex
+      - met_filters
+      - met_25
+      - no_zzcandidates
+      - atleast_one_zcandidate
+      - one_relaxed_lepton
+      - mu_flavor
+      - atleast_one_cjet
+corrections:
+  object:            # CHECK: same correction names/behaviour as the SR (SR uses jec / jet_vetomaps)
+    - jet
+    - jetveto
+    - muon
+    - electron
+    - met            # corrected PuppiMET is stored in events.MET (used by met_25)
+  object_shifts: false
+  event_weights:
+    genWeight: true
+    pileupWeight: true
+    partonshowerWeight: false
+    lhepdfWeight: false
+    lhescaleWeight: false
+    nnlopsWeight: false
+    electron:
+      - id: false
+      - reco: true
+      - trigger: false
+    ctagging_2d: true   # MC only; per-jet 2D SF on the 3 leading objects['jets'], all categories
+histogram_config:
+  axes:
+    probe_lepton_pt:
+      type: Variable
+      edges: [5, 7, 10, 20, 30, 40, 50, 80]
+      label: $p_T(\ell)$ [GeV]
+      expression: objects['other_relaxed_leptons'].pt
+    probe_lepton_eta:
+      type: Regular
+      bins: 25          # [CHANGED] 50 -> 25: FR is only split barrel/endcap, saves memory
+      start: 0
+      stop: 2.5
+      label: $|\eta(\ell)|$
+      expression: np.abs(objects['other_relaxed_leptons'].eta)
+    is_barrel_lepton:
+      type: IntCategory
+      categories: [0, 1]
+      label: is barrel $\ell$
+      expression: objects['other_relaxed_leptons'].is_barrel
+    is_passing_lepton:
+      type: IntCategory
+      categories: [0, 1]
+      label: $\ell$ pass
+      # CHECK: pass_selection must be identical to the SR 'is_tight'
+      expression: objects['other_relaxed_leptons'].pass_selection
+    n_missing_hits:
+      type: Integer
+      start: 0
+      stop: 10
+      label: n_missing_hits
+      expression: objects['other_relaxed_leptons'].lostHits
+    # [ADDED] truth origin of the probe (MC); data -> -1.
+    #   1 prompt, 15 tau, 22 conversion, 5 b, 4 c, 3 light/unknown, 0 unmatched
+    # genPartFlav is carried through select_zzto4l_leptons (MC only)
+    probe_genflav:
+      type: IntCategory
+      categories: [-1, 0, 1, 3, 4, 5, 15, 22]
+      label: probe genPartFlav
+      expression: ak.values_astype(objects['other_relaxed_leptons'].genPartFlav, np.int64) if 'genPartFlav' in objects['other_relaxed_leptons'].fields else ak.values_astype(ak.full_like(objects['other_relaxed_leptons'].pt, -1), np.int64)
+  layout:
+    probe_lepton:
+      - probe_lepton_pt
+      - probe_lepton_eta
+      - n_missing_hits
+      - is_passing_lepton
+      - is_barrel_lepton
+      - probe_genflav
+  add_syst_axis: true
+  add_weight: true

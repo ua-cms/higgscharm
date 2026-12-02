@@ -1,7 +1,11 @@
 import numpy as np
 import awkward as ak
 from analysis.filesets.utils import get_nano_version
-from analysis.working_points.utils import get_ctag_mask
+from analysis.working_points.utils import (
+    get_ctag_mask,
+    get_ctag_mask_2d,
+    get_ctag_wp_2d,
+)
 
     
 class WorkingPoints:
@@ -241,3 +245,10 @@ class WorkingPoints:
 
     def jet_ctagging(self, events, wp, year):
         return get_ctag_mask(events.Jet, year, wp)
+
+    def jet_ctagging_2d(self, events, wp, year):
+        return get_ctag_mask_2d(events.Jet, year, wp)
+
+    def jet_ctag2d_wp(self, events, year):
+        """per-jet 2D c-tag category code (0=L0, 40-44=C0-C4, 50-54=B0-B4, -1=unresolved)"""
+        return get_ctag_wp_2d(events.Jet, year)
