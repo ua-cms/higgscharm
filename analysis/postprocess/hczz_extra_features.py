@@ -134,3 +134,26 @@ def compute_all(lep_pt, lep_eta, lep_phi, lep_mass, lep_charge, pt4l, eta4l, phi
                                 keys_j=("ptbal", "ptfrac"), keys_cj=("ptbal", "ptfrac")))
         keys = ALL_FEATURES
     return {k: np.nan_to_num(d[k].astype(np.float32), nan=NOJET) for k in keys}
+
+
+# 2026-11-27 (user: production-side test, no b+c order): 4l-jet kinematics of jets 2 and 3 and the leading jet pair, jets in exact
+# descending-pT order (mva_inference HCZZ_JET_ORDER=ptsort). dphi/deta_j<k>_4l as kin_dphi/deta_j_4l for jet k (2, 3);
+# dR_j1j2 = DeltaR(jet 1, jet 2); mjj = massless m(jet 1 + jet 2) in GeV (jets only, no lepton/4l information, so no m4l leak).
+# Missing jet -> NOJET. Separate from compute_all (ALL_FEATURES unchanged, existing models unaffected).
+MULTIJET_FEATURES = ["kin_dphi_j2_4l", "kin_deta_j2_4l", "kin_dphi_j3_4l", "kin_deta_j3_4l", "kin_dR_j1j2", "kin_mjj"]
+
+
+def multijet_kinematics(eta4l, phi4l, j_pt, j_eta, j_phi):
+    """j_pt, j_eta, j_phi: shape (n, 3), the first 3 jets in descending pT (pt <= 0 or NaN = no jet)."""
+    eta4l, phi4l = (np.asarray(x, dtype=np.float64) for x in (eta4l, phi4l))
+    pt, eta, phi = (np.nan_to_num(np.asarray(x, dtype=np.float64), nan=0.0) for x in (j_pt, j_eta, j_phi))
+    has = pt > 0
+    out = {}
+    for k in (1, 2):
+        out[f"kin_dphi_j{k + 1}_4l"] = np.where(has[:, k], _dphi(phi[:, k], phi4l), NOJET)
+        out[f"kin_deta_j{k + 1}_4l"] = np.where(has[:, k], np.abs(eta[:, k] - eta4l), NOJET)
+    two = has[:, 0] & has[:, 1]
+    dphi12, deta12 = _dphi(phi[:, 0], phi[:, 1]), eta[:, 0] - eta[:, 1]
+    out["kin_dR_j1j2"] = np.where(two, np.hypot(dphi12, deta12), NOJET)
+    out["kin_mjj"] = np.where(two, np.sqrt(np.maximum(2 * pt[:, 0] * pt[:, 1] * (np.cosh(deta12) - np.cos(dphi12)), 0.0)), NOJET)
+    return {k: np.nan_to_num(v.astype(np.float32), nan=NOJET) for k, v in out.items()}

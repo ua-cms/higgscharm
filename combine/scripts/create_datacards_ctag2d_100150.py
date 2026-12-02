@@ -73,10 +73,10 @@ ERAS = ["2022preEE", "2022postEE", "2023preBPix", "2023postBPix"]
 LUMINOSITY_PB = {
     "2022preEE":    7980.4,
     "2022postEE":  26671.7,
-    "2023preBPix": 17794.0,
-    "2023postBPix": 9450.0,
+    "2023preBPix": 18062.7,   # 2026-11-25 brilcalc normtag_PHYSICS, Run2023C only (was 17794.0, pre-recalibration), = analysis/postprocess/luminosity.yaml
+    "2023postBPix": 9693.1,   # 2026-11-25 brilcalc normtag_PHYSICS (was 9450.0)
 }
-TOTAL_LUMI_PB = sum(LUMINOSITY_PB.values())  # 61896.1 pb^-1
+TOTAL_LUMI_PB = sum(LUMINOSITY_PB.values())  # 62407.9 pb^-1 (61896.1 before 2026-11-25)
 
 # Cross-sections (pb)
 PROCESS_XS_PB = {
@@ -404,6 +404,99 @@ HB_TRANSFER = os.environ.get("HCZZ_HB_TRANSFER") == "1"
 if HB_TRANSFER:
     HPLUSBOTTOM_BUGGY_SYST = set()
 
+# 2026-11-26: HCZZ_PDF_EIG=1 = Hessian PDF uncertainty on the bin yields. The per-event weight_lhe_pdf (lhepdf.py
+# add_lhepdf_weight) takes the eigenvector quadrature PER EVENT and the templates then sum over events, which
+# overestimates (VBF 7.05% vs 0.84%, ZH 5.22 vs 1.15, qqZZ 4.22 vs 0.71, ggH 1.77 vs 1.23 on 2022postEE NanoAOD, >= 1 jet,
+# >= 4 leptons; Notes/hczz-2026-11-25-session.md section 14). With this switch the 100 eigenvector ratios stored by
+# productions made after 2026-11-26 (lhepdf_eig001..100) enter as temporary systematics lhe_pdf_eig<k> (eos_io.py
+# synthesises weight_lhe_pdf_eig<k>Up = w r_k, Down = w (2 - r_k)), are histogrammed like any weight systematic and are
+# collapsed at the end of build_histograms into the usual lhe_pdf Up/Down = H_0 +- sqrt(sum_k (H_k - H_0)^2) per bin
+# (sum over events first, then quadrature; same name, so cards / decorrelation / impacts are unchanged downstream).
+PDF_EIG = os.environ.get("HCZZ_PDF_EIG") == "1"
+PDF_EIG_NAMES = [f"lhe_pdf_eig{k:03d}" for k in range(1, 101)]
+if PDF_EIG:
+    for _n in PDF_EIG_NAMES:
+        SYSTEMATICS[_n] = {"col": f"weight_{_n}", "era_dep": False}
+    for _p, _u in USABLE_SYST.items():
+        if "lhe_pdf" in _u:
+            _u |= set(PDF_EIG_NAMES)
+    if "lhe_pdf" in HPLUSBOTTOM_BUGGY_SYST:
+        HPLUSBOTTOM_BUGGY_SYST |= set(PDF_EIG_NAMES)
+
+
+def collapse_pdf_eig(histograms, histograms_var):
+    """HCZZ_PDF_EIG=1: replace lhe_pdf by the principal components of the 100 Hessian eigenvector shifts, taken JOINTLY over all
+    processes and bins of this card: D[k, (p, b)] = H_k - H_0, SVD D = U S V^T, component j shifts every (p, b) by S_j V_j (Up)
+    and -S_j V_j (Down). Sum_j over all components reproduces the Hessian covariance D^T D exactly (bin-bin and process-process
+    correlations included, total yield uncertainty = sqrt(sum_k (sum D_k)^2)); components are kept until 99% of the trace AND
+    99% of every process' own Hessian total (at most 20), named lhe_pdf_pc<j>_<2223|2024> (the basis differs per card, so they are not correlated between cards).
+    2026-11-26: replaces the first version (per-bin envelope sqrt(sum_k D_kb^2) per process, which drops the bin-bin correlation
+    and overstated the rate effect by 1.1-2.3x on the smoke-test samples). Variance of the new templates = that of the nominal."""
+    procs = sorted({k[: -len(f"_{PDF_EIG_NAMES[0]}Up")] for k in histograms if k.endswith(f"_{PDF_EIG_NAMES[0]}Up")})
+    if not procs:
+        return
+    tag = "2024" if all(e.startswith("2024") for e in ERAS) else "2223"
+    blocks, D = [], []
+    for proc in procs:
+        h0 = histograms[proc]
+        ups = [histograms.get(f"{proc}_{n}Up") for n in PDF_EIG_NAMES]
+        if any(u is None for u in ups):
+            raise RuntimeError(f"collapse_pdf_eig: {proc} lacks some lhe_pdf_eig templates")
+        blocks.append((proc, len(h0)))
+        D.append(np.vstack(ups) - h0)
+    D = np.hstack(D)                       # (100, sum of bins)
+    U, Sv, Vt = np.linalg.svd(D, full_matrices=False)
+    var = Sv ** 2
+    frac = np.cumsum(var) / max(var.sum(), 1e-300)
+    # keep components until the joint variance is >= 99% AND every process reproduces >= 99% of its own Hessian total
+    # (a global threshold alone is dominated by the largest process and drops the PDF uncertainty of small ones), at most 20
+    npc = 0
+    if var.sum() > 0:
+        tots, off_ = [], 0
+        for _, nb in blocks:
+            tots.append((off_, nb, np.sqrt((D[:, off_:off_ + nb].sum(1) ** 2).sum()))); off_ += nb
+        for npc in range(1, min(20, len(Sv)) + 1):
+            ok = frac[npc - 1] >= 0.99
+            for o_, nb, h in tots:
+                if h > 0:
+                    kept_ = np.sqrt(sum(((Sv[j] * Vt[j, o_:o_ + nb]).sum()) ** 2 for j in range(npc)))
+                    ok &= kept_ >= 0.99 * h
+            if ok:
+                break
+    print(f"\n  PDF (HCZZ_PDF_EIG=1): joint PCA of {len(PDF_EIG_NAMES)} Hessian eigenvectors over {len(procs)} processes x bins: "
+          f"keep {npc} component(s), {100 * frac[npc - 1] if npc else 0:.2f}% of the variance")
+    print(f"  {'process':<12} {'old lhe_pdf Up':>14} {'Hessian total':>14} {'kept PCs total':>15}")
+    names = [f"lhe_pdf_pc{j}_{tag}" for j in range(npc)]
+    off = 0
+    for proc, nb in blocks:
+        h0 = histograms[proc]; tot = h0.sum()
+        Dp = D[:, off:off + nb]
+        hess = np.sqrt((Dp.sum(1) ** 2).sum())
+        kept = np.sqrt(sum(((Sv[j] * Vt[j, off:off + nb]).sum()) ** 2 for j in range(npc)))
+        old = histograms.get(f"{proc}_lhe_pdfUp")
+        old_s = f"{100 * (old.sum() / tot - 1):+.2f}%" if old is not None and tot > 0 else "-"
+        print(f"  {proc:<12} {old_s:>14} {100 * hess / max(tot, 1e-30):>13.2f}% {100 * kept / max(tot, 1e-30):>14.2f}%")
+        for j, n in enumerate(names):
+            shift = Sv[j] * Vt[j, off:off + nb]
+            histograms[f"{proc}_{n}Up"] = h0 + shift
+            histograms[f"{proc}_{n}Down"] = np.maximum(h0 - shift, 0.0)
+            histograms_var[f"{proc}_{n}Up"] = histograms_var[proc].copy()
+            histograms_var[f"{proc}_{n}Down"] = histograms_var[proc].copy()
+        for d in ("Up", "Down"):
+            histograms.pop(f"{proc}_lhe_pdf{d}", None); histograms_var.pop(f"{proc}_lhe_pdf{d}", None)
+            for n in PDF_EIG_NAMES:
+                histograms.pop(f"{proc}_{n}{d}", None); histograms_var.pop(f"{proc}_{n}{d}", None)
+        off += nb
+    for n in PDF_EIG_NAMES + ["lhe_pdf"]:
+        SYSTEMATICS.pop(n, None)
+    for n in names:
+        SYSTEMATICS[n] = {"col": None, "era_dep": False}   # card row only (templates built above)
+    for p in USABLE_SYST:
+        had = p in procs
+        USABLE_SYST[p] = USABLE_SYST[p] - set(PDF_EIG_NAMES) - {"lhe_pdf"}
+        if had:
+            USABLE_SYST[p] |= set(names)
+
 
 def is_old_hplusbottom(sample_name):
     """Private H+b sample from the OLD gridpack (broken LHE weights): HPlusBottom_<era>[_n], HPlusBottom_new_<era>[_n],
@@ -454,6 +547,9 @@ if JES_REGROUPED:
         + [f"CMS_res_j_{e}" for e in JES_ERA_SUFFIX]
         + [s for s in JECSHIFTS_SYSTEMATICS if s not in ("CMS_scale_j", "CMS_res_j")]
     )
+# 2026-11-25: HCZZ_NO_SHIFTS=1 drops every shift-directory nuisance (JES/JER, lepton scale/res) for productions without shift dirs (e.g. *_tagranknom, shifts_nominal_only); weight-based systematics stay; for model/selection comparisons only, never a nominal card
+if os.environ.get("HCZZ_NO_SHIFTS") == "1":
+    JECSHIFTS_SYSTEMATICS = []
 
 
 def shift_dir(syst, era, direction):
@@ -498,7 +594,15 @@ def syst_col(syst_name, direction, era):
     return f"{base}{direction}"
 
 
+# 2026-11-26 (user): HCZZ_DROP_BBH=1 drops the official bbH (BBH-Hto2Zto4L jhugen) samples: they double count the
+# b-associated Higgs with H+b (HPlusB, stitched 4FS 0b + 5FS); H+c -> gamma gamma (Run 2 + Run 3) uses only one H+b sample and
+# CJLST disabled the Run-3 official bbH ("Buggy; unusable", 86868d74). Not in the MVA training (k-fold builders' SAMPLES).
+DROP_BBH = os.environ.get("HCZZ_DROP_BBH") == "1"
+
+
 def get_process_from_path(filepath):
+    if DROP_BBH and "bbH_Hto2Zto4L" in filepath:
+        return None
     # Match longest key first: "ZZto4L" is a literal substring of
     # "GluGluHtoZZto4L" (a different, Other_Higgs-class process), so naive
     # dict-insertion-order matching silently misrouted every GluGluHtoZZto4L
@@ -1029,6 +1133,9 @@ NORM_DECOUPLED = {
     ("qqZZ", "scalevar_muR"),
     ("qqZZ", "scalevar_muF"),
 }
+# 2026-11-25: integral ratio varied/nominal of every NORM_DECOUPLED template before its rescaling, {(proc, syst, direction): r}; with HCZZ_QQZZ_SCALE_ASYM=1 write_datacard takes the QCDscale_qqZZ lnN from the qqZZ entries (asymmetric, our selection) instead of the flat 4%.
+NORM_SHIFT = {}
+QQZZ_SCALE_ASYM = os.environ.get("HCZZ_QQZZ_SCALE_ASYM") == "1"
 
 
 # ---------------------------------------------------------------------------
@@ -1134,6 +1241,7 @@ def build_histograms(mc_data, zx_scores, zx_weights, jec_data=None):
                     # this (proc,syst)'s matching flat lnN), keeps only the
                     # per-bin acceptance+shape distortion. Variance scales as
                     # the square of the same factor: Var(c*X) = c^2 * Var(X).
+                    NORM_SHIFT[(proc, syst, direction)] = hs.sum() / h.sum()
                     c = h.sum() / hs.sum()
                     hs = hs * c
                     hs2 = hs2 * c ** 2
@@ -1166,6 +1274,8 @@ def build_histograms(mc_data, zx_scores, zx_weights, jec_data=None):
         histograms["ZX"] = np.zeros(n_bins)
         histograms_var["ZX"] = np.zeros(n_bins)
 
+    if PDF_EIG:
+        collapse_pdf_eig(histograms, histograms_var)
     return histograms, histograms_var
 
 
@@ -1197,6 +1307,10 @@ def write_root_file(histograms, histograms_var, output_dir,
     """
     path = os.path.join(output_dir, filename)
     nominal_procs = CARD_MC_PROCS + (["ZX"] if include_zx else [])
+    # 2026-11-26: build the file on local disk, verify every object, then copy to the output dir and byte-compare (direct uproot.recreate on /eos left a stale 43-byte FreeSegments fragment inside h_qqZZ_ps_fsrUp of tagrank_tag 2024_kappa_hbst: eosxd reordered uproot's overlapping in-place writes)
+    import tempfile, shutil
+    tmpdir = tempfile.mkdtemp(prefix="hczz_root_", dir=os.environ.get("_CONDOR_SCRATCH_DIR") or os.environ.get("TMPDIR") or "/tmp")
+    final_path, path = path, os.path.join(tmpdir, filename)
     with uproot.recreate(path, compression=None) as f:
         for proc, h in histograms.items():
             if proc == "ZX" and not include_zx:
@@ -1213,8 +1327,28 @@ def write_root_file(histograms, histograms_var, output_dir,
         # for autoMCStats' MC templates above.
         data_obs = sum(histograms[p] for p in nominal_procs if p in histograms)
         f["h_data_obs"] = (data_obs, MVA_BINS)
-    print(f"\n  ROOT file: {path}")
-    return path
+    expected = {f"h_{p}": h for p, h in histograms.items() if include_zx or p != "ZX"}
+    expected["h_data_obs"] = data_obs
+    with uproot.open(path) as f:
+        keys = set(f.keys(cycle=False))
+        missing = sorted(set(expected) - keys)
+        bad = [k for k, h in expected.items() if k in keys and not np.allclose(f[k].values(), h, rtol=1e-6, atol=0.0)]
+    if missing or bad:
+        raise RuntimeError(f"write_root_file: local readback failed, missing {missing[:5]} wrong {bad[:5]}")
+    with open(path, "rb") as fl:
+        local_bytes = fl.read()
+    for attempt in range(3):
+        shutil.copyfile(path, final_path + ".tmp")
+        with open(final_path + ".tmp", "rb") as fl:
+            if fl.read() == local_bytes:
+                break
+        print(f"  WARNING: copy {attempt + 1} of {filename} differs from the local file, retrying")
+    else:
+        raise RuntimeError(f"write_root_file: {final_path} differs from the verified local file after 3 copies")
+    os.replace(final_path + ".tmp", final_path)
+    shutil.rmtree(tmpdir, ignore_errors=True)
+    print(f"\n  ROOT file: {final_path} ({len(expected)} objects verified, byte-identical copy)")
+    return final_path
 
 
 # ---------------------------------------------------------------------------
@@ -1284,7 +1418,21 @@ def write_datacard(histograms, root_filename, output_dir, include_zx=True, autom
                 line += f"{vals.get(p, '-'):<{col_w}}"
             return line + "\n"
 
-        if os.environ.get("HCZZ_LUMI_SPLIT"):
+        if os.environ.get("HCZZ_LUMI_RUN3") == "1":
+            # 2026-11-25: LUM POG Run-3 recommendation (TWiki LumiRecommendationsRun3 r39, 2026-06-11; indico 1617597): 2022/2023/2024 = 1.4/1.3/1.6%, correlated via 3 reduced lnN's lumi_1..3 (restricted to 2022+2023 it equals the official 2-year table). A card summing several years gets 1 + sum_y f_y (k_iy - 1), f_y = year share of the card lumi (exact to first order); the same names in the 2022/23 and 2024 cards give the official correlation in combineCards (decorrelate_2024.py leaves lumi_* alone). Not on ZX (data-driven). 2025 (5%, uncorrelated) not in the scheme -> SystemExit.
+            lumi_pog = {"2022": (1.0138, 1.0, 1.0), "2023": (1.0017, 1.0127, 1.0), "2024": (1.0020, 1.0068, 1.0144)}
+            lumi_year = defaultdict(float)
+            for era in ERAS:
+                lumi_year[era[:4]] += LUMINOSITY_PB[era]
+            missing = sorted(set(lumi_year) - set(lumi_pog))
+            if missing:
+                raise SystemExit(f"HCZZ_LUMI_RUN3: no LUM POG scheme for {missing}")
+            tot = sum(lumi_year.values())
+            for i in range(3):
+                k = 1 + sum((lumi_pog[yr][i] - 1) * lum / tot for yr, lum in lumi_year.items())
+                if k > 1.00005:
+                    dc.write(syst_row(f"lumi_13p6TeV_{i + 1}", "lnN", {p: f"{k:.4f}" for p in procs if p != "ZX"}))
+        elif os.environ.get("HCZZ_LUMI_SPLIT"):
             # 2026-11-03: one lnN per data-taking year, HCZZ_LUMI_SPLIT="2022:1.014,2023:<k>" (official values,
             # no default). Each MC process gets 1 + (k - 1) * f_year with f_year = that year's share of the
             # luminosity in the card's eras (MC yields scale with lumi). Not on ZX: it is estimated from data.
@@ -1345,7 +1493,20 @@ def write_datacard(histograms, root_filename, output_dir, include_zx=True, autom
         # section in the four-lepton final state... 13.6 TeV"): "this yields an
         # overall 4% effect" for the qq->ZZ renormalization/factorization scale
         # variation. High confidence, not a placeholder.
-        dc.write(syst_row("QCDscale_qqZZ", "lnN", {"qqZZ": "1.04"}))
+        if QQZZ_SCALE_ASYM:
+            # 2026-11-25: rate part of our own qqZZ muR/muF variations (the shift removed from the scalevar templates, NORM_SHIFT), per nuisance the largest upward / downward shift of its Up/Down pair, muR and muF in quadrature -> kdown/kup. Same construction as the 2026-09-11 check (+3.4/-4.2%); HIG-24-013 uses +3.25/-4.2% (AN-23-157 Table 15).
+            up = dn = 0.0
+            for s_ in sorted({s for (p, s, d) in NORM_SHIFT if p == "qqZZ" and s.startswith("scalevar_mu")}):
+                rs_ = [NORM_SHIFT[("qqZZ", s_, d)] - 1 for d in ("Up", "Down") if ("qqZZ", s_, d) in NORM_SHIFT]
+                up += max([0.0] + rs_) ** 2
+                dn += max([0.0] + [-r for r in rs_]) ** 2
+            if up == 0 and dn == 0:
+                raise SystemExit("HCZZ_QQZZ_SCALE_ASYM: no qqZZ scalevar rate shifts recorded (NORM_SHIFT empty)")
+            qq_val = f"{1 - dn ** 0.5:.4f}/{1 + up ** 0.5:.4f}"
+            print(f"  QCDscale_qqZZ from our muR/muF rate shifts: {qq_val} ({ {k: round(v, 4) for k, v in NORM_SHIFT.items() if k[0] == 'qqZZ'} })")
+            dc.write(syst_row("QCDscale_qqZZ", "lnN", {"qqZZ": qq_val}))
+        else:
+            dc.write(syst_row("QCDscale_qqZZ", "lnN", {"qqZZ": "1.04"}))
         # DECOUPLED from scalevar_muR/muF 2026-09-11 (see NORM_DECOUPLED in
         # build_histograms): this lnN carries the qqZZ QCD-scale
         # NORMALIZATION only; the matching per-event scalevar_muR/muF shape
@@ -1652,7 +1813,11 @@ def main():
         zx_scores, zx_weights = load_zx_parquets(args.zx_dir)
 
     # 2b. JES/JER (object-shift systematics), optional
-    if args.jecshifts_dir:
+    # 2026-11-26: HCZZ_NO_SHIFTS=1 skips the shift loading itself too (the stitched loader needs per-shift sumw-table entries that a nominal-only production has not; failed the tagrank card2223 with "no 'jec' entries")
+    if args.jecshifts_dir and os.environ.get("HCZZ_NO_SHIFTS") == "1":
+        print("\n[2b] JES/JER object-shift systematics: SKIPPED (HCZZ_NO_SHIFTS=1)")
+        jec_data = None
+    elif args.jecshifts_dir:
         print(f"\n[2b] JES/JER object-shift systematics\n    Dir: {args.jecshifts_dir}")
         jec_data = load_jecshifts_scored_parquets(args.jecshifts_dir, sumw_by_group)
     else:

@@ -30,9 +30,11 @@ from pathlib import Path
 from typing import Optional, Dict
 try:  # 2026-10-28: HcZZ extra classifier inputs (byte-identical to b-hive utils/hczz_extra_features.py)
     from analysis.postprocess.hczz_extra_features import ALL_FEATURES as HCZZ_EXTRA_FEATURES, compute_all as hczz_compute_all
+    from analysis.postprocess.hczz_extra_features import MULTIJET_FEATURES as HCZZ_MULTIJET_FEATURES, multijet_kinematics as hczz_multijet_kinematics  # 2026-11-27
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from hczz_extra_features import ALL_FEATURES as HCZZ_EXTRA_FEATURES, compute_all as hczz_compute_all
+    from hczz_extra_features import MULTIJET_FEATURES as HCZZ_MULTIJET_FEATURES, multijet_kinematics as hczz_multijet_kinematics  # 2026-11-27
 
 logging.basicConfig(level=logging.INFO)
 
@@ -310,6 +312,76 @@ MVA_JET_TAG_BOUNDARIES_LEGACY_FALLBACK = {
 }
 
 
+
+def reorder_jets_by_tag(df):
+    """2026-11-25: permute every per-jet list column jet_* of each event with jet_tagorder_idx (indices into the pT-ordered jets, descending b+c score, HiggsDNA hpc_processor convention), so jet_*[0..2] are the three highest-b+c jets. Scalar jet_* columns (jet_ht, jet_multiplicity) are untouched; a list column whose length differs from the jet count raises."""
+    if "jet_tagorder_idx" not in df.columns:
+        raise KeyError("HCZZ_JET_ORDER=tag needs jet_tagorder_idx (tagrank / tagranknom productions)")
+    order = [np.asarray(o, dtype=np.int64) for o in df["jet_tagorder_idx"].to_numpy()]
+    df = df.copy()
+    for c in df.columns:
+        if not c.startswith("jet_") or c == "jet_tagorder_idx" or df[c].dtype != object:
+            continue
+        v = df[c].to_numpy()
+        if any(len(x) != len(o) for x, o in zip(v, order)):
+            raise ValueError(f"{c}: list length differs from jet_tagorder_idx")
+        df[c] = [np.asarray(x)[o] for x, o in zip(v, order)]
+    return df
+
+def reorder_jets_by_pt(df):
+    """2026-11-27 (user: jets in pT order, up to 3 jets): the stored jet_* lists are not strictly pT-ordered (5-7% of >= 2-jet events, the sort precedes the final JEC/JER), so permute every per-jet list column jet_* of each event by descending jet_pt (stable: ties keep the stored order); scalar jet_* columns and jet_tagorder_idx are untouched; a list column whose length differs from jet_pt raises."""
+    order = [np.argsort(-np.asarray(p, dtype=np.float64), kind="stable") for p in df["jet_pt"].to_numpy()]
+    df = df.copy()
+    for c in df.columns:
+        if not c.startswith("jet_") or c == "jet_tagorder_idx" or df[c].dtype != object:
+            continue
+        v = df[c].to_numpy()
+        if any(len(x) != len(o) for x, o in zip(v, order)):
+            raise ValueError(f"{c}: list length differs from jet_pt")
+        df[c] = [np.asarray(x)[o] for x, o in zip(v, order)]
+    return df
+
+# 2026-11-27 (user: c-jet back, but chosen by the 2D c-tag category, not by the b+c score): candidate = the jet with the most c-pure category
+# among the first N_CJET_CAT_SLOTS jets in the order prepare_features sees them (ptsort = exact pT; 3 = the jets the MVA sees and the
+# Z+X CR jet slots), rank C4 > C3 > C2 > C1 > C0 > L0 > B0 > ... > B4 (B last so every event with a jet keeps a candidate), ties -> leading pT.
+CJET_CAT_RANK = ("C4", "C3", "C2", "C1", "C0", "L0", "B0", "B1", "B2", "B3", "B4")
+N_CJET_CAT_SLOTS = 3
+
+
+def cjets_by_category(df, era, nojet=-1.0):
+    """Overwrite cjets_pt/eta/phi (length-1 lists = the candidate, [0.0] if no jet), cjets_h_dphi_inclusive (|wrapped dphi(candidate, 4l)|, nojet if
+    no jet) and add cjet_cat_rank (index in CJET_CAT_RANK, -1 if no jet) and cjet_slot (pT slot of the candidate); returns a copy of df."""
+    tg = "UParTAK4" if era in UPART_ERAS else "PNet"
+    cols = [f"jet_btag{tg}B", f"jet_btag{tg}CvB", f"jet_btag{tg}CvL"]
+    missing = [c for c in ["jet_pt", "jet_eta", "jet_phi"] + cols if c not in df.columns]
+    if missing:
+        raise KeyError(f"cjet_candidate: category needs {missing}")
+    if era not in JET_TAG_BOUNDARIES_BY_ERA:
+        raise KeyError(f"cjet_candidate: category needs real per-era boundaries, era={era}")
+    bnd = JET_TAG_BOUNDARIES_BY_ERA[era]; K = N_CJET_CAT_SLOTS
+    def slots(c, fill):
+        return np.array([np.pad(np.asarray(v, dtype=np.float64)[:K], (0, max(0, K - len(v[:K]))), constant_values=fill) for v in df[c].to_numpy()])
+    pt, eta, phi = slots("jet_pt", 0.0), slots("jet_eta", 0.0), slots("jet_phi", 0.0)
+    B, CvB, CvL = (slots(c, np.nan) for c in cols)
+    x = np.clip(B + (1.0 - B) * CvL, 0, 1); y = np.clip(1.0 - CvB, 0, 1)   # as _compute_jet_tags
+    x, y = np.minimum(x, 1 - 1e-9), np.minimum(y, 1 - 1e-9)   # score == 1 -> top bin (the one-hot inputs leave it uncategorised)
+    rank = np.full(x.shape, len(CJET_CAT_RANK), dtype=np.int64)   # NaN score / uncovered -> after B4
+    for r, cat in enumerate(CJET_CAT_RANK):
+        (x0, x1), (y0, y1) = bnd[cat]["x"], bnd[cat]["y"]
+        rank = np.where((x >= x0) & (x < x1) & (y >= y0) & (y < y1) & (rank == len(CJET_CAT_RANK)), r, rank)
+    has = np.nan_to_num(pt) > 0
+    rank = np.where(has, rank, 99)
+    j = np.argmin(rank, axis=1)   # first minimum = leading pT among equal categories
+    i = np.arange(len(df)); hj = has[i, j]
+    df = df.copy()
+    df["cjets_pt"] = [np.array([v]) for v in np.where(hj, pt[i, j], 0.0)]
+    df["cjets_eta"] = [np.array([v]) for v in np.where(hj, eta[i, j], 0.0)]
+    df["cjets_phi"] = [np.array([v]) for v in np.where(hj, phi[i, j], 0.0)]
+    d = np.abs(phi[i, j] - np.asarray(df["zz_phi_inclusive"] if "zz_phi_inclusive" in df.columns else df["phi_4l"], dtype=np.float64)) % (2 * np.pi)
+    df["cjets_h_dphi_inclusive"] = np.where(hj, np.minimum(d, 2 * np.pi - d), nojet)
+    df["cjet_cat_rank"] = np.where(hj, rank[i, j], -1); df["cjet_slot"] = np.where(hj, j, -1)
+    return df
+
 class MVAPostProcessor:
     """Post-processor for MVA inference using b-hive config and model."""
 
@@ -583,6 +655,13 @@ class MVAPostProcessor:
 
     def prepare_features(self, df: pd.DataFrame) -> np.ndarray:
         """Prepare features based on config."""
+        # 2026-11-25 (user: pT-ordered vs b+c-ordered first 3 jets, as H+c -> gamma gamma): HCZZ_JET_ORDER=tag feeds the jets in descending b+c order (jet_tagorder_idx, tagrank productions); default pt = unchanged
+        if os.environ.get("HCZZ_JET_ORDER", "pt") == "tag":
+            df = reorder_jets_by_tag(df)
+        elif os.environ.get("HCZZ_JET_ORDER", "pt") == "ptsort":   # 2026-11-27: exact descending-pT order (reorder_jets_by_pt); pt = stored order (unchanged)
+            df = reorder_jets_by_pt(df)
+        if self.config.get("cjet_candidate", "stored") == "category":   # 2026-11-27: c-jet candidate by 2D c-tag category (cjets_by_category), after the jet re-order
+            df = cjets_by_category(df, self.era)
         n = len(df)
 
         # Get feature lists from config
@@ -633,6 +712,11 @@ class MVAPostProcessor:
                                      self._get_col(df, ['cjets_eta'], idx=0), self._get_col(df, ['cjets_phi'], idx=0),
                                      m4l=lt('m4l'))  # 2026-10-29: mass-normalised ptbalm/ptfracm
 
+        # 2026-11-27 (user: production-side test): jets 2/3 vs 4l, leading jet pair (hczz_extra_features.multijet_kinematics), from the first 3 jet_* (cjets_* fallback) in the order prepare_features sees them (ptsort = exact pT)
+        if any(f in HCZZ_MULTIJET_FEATURES for f in global_feats):
+            jk = {k: np.column_stack([self._get_col(df, [f'jet_{k}', f'cjets_{k}'], idx=j) for j in range(3)]) for k in ('pt', 'eta', 'phi')}
+            extra = dict(extra, **hczz_multijet_kinematics(self._get_col(df, col_map['eta_4l']), self._get_col(df, col_map['phi_4l']), jk['pt'], jk['eta'], jk['phi']))
+
         # --- Global features ---
         for feat in global_feats:
             if feat in extra:
@@ -655,6 +739,8 @@ class MVAPostProcessor:
                     if col in df.columns:
                         count += df[col].fillna(0).values
                 all_features.append(count)
+            elif feat == 'kin_pt_j3':   # 2026-11-28 (dd_jlite): jet-3 pT as a global (its c-tag inputs dropped), same call as the per-jet jet_pt block, idx 2
+                all_features.append(self._get_col(df, ['jet_pt', 'cjets_pt'], idx=2))
             elif feat == 'n_lepton':
                 all_features.append(np.full(n, 4, dtype=np.float32))
             elif feat == 'is_2024':

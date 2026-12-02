@@ -62,9 +62,15 @@ def _stat_groups(era):
     with gzip.open(correction_files["ctagging_2d"][era]) as fh:
         corr = [c for c in json.load(fh)["corrections"] if c["name"] == correction_name(era)][0]
     keys = [k["key"] for k in corr["data"]["content"]]
-    return sorted(k[3:] for k in keys if re.fullmatch(r"up_Stat_flav[LCB]_[LCB]\d", k))
+    groups = sorted(k[3:] for k in keys if re.fullmatch(r"up_Stat_flav[LCB]_[LCB]\d", k))
+    # 2026-11-26 (Livio Redard-Jacot): Stat_flav*_L0 is not needed (each source's L0 propagation is already in its own key) and will be
+    # removed from the files; HCZZ_CTAG_DROP_L0=1 drops those groups now (their share moves into CMS_ctag2d_resid = Total minus the groups)
+    if os.environ.get("HCZZ_CTAG_DROP_L0") == "1":
+        groups = [g for g in groups if not g.endswith("_L0")]
+    return groups
 
 
+L0_PROP = os.environ.get("HCZZ_CTAG_L0_PROP") == "1"
 STAT_GROUPS = {era: [] if TOTAL else _stat_groups(era) for era in ERAS}
 
 
@@ -96,7 +102,13 @@ def _jet_sfs(cvl, cvb, flav, pt, era):
     placeholder = np.abs(c - 1.0) < 1e-9
     for g in STAT_GROUPS[era]:
         gu, gd = ev("up_" + g) - c, ev("down_" + g) - c
-        foreign = placeholder & ~((flav == {"L": 0, "C": 4, "B": 5}[g[9]]) & (cat == CATS.index(g[11:])))
+        own = (flav == {"L": 0, "C": 4, "B": 5}[g[9]]) & (cat == CATS.index(g[11:]))
+        # 2026-11-26: a per-source Stat key legitimately shifts its own cell AND the same-flavour L0 cell (the source propagated on L0,
+        # Livio); HCZZ_CTAG_L0_PROP=1 keeps that L0 shift also where L0 is a placeholder. Leave it off with the _202610 2024 file,
+        # where every key shifts every placeholder (it would re-admit the duplicates); switch on with the fixed 2024 file.
+        if L0_PROP:
+            own = own | ((flav == {"L": 0, "C": 4, "B": 5}[g[9]]) & (cat == CATS.index("L0")))
+        foreign = placeholder & ~own
         gu, gd = np.where(foreign, 0.0, gu), np.where(foreign, 0.0, gd)
         su2 += gu ** 2
         sd2 += gd ** 2

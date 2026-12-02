@@ -334,6 +334,11 @@ def dedupe_parquet_files_by_source(files: List[Path]) -> List[Path]:
     return list(latest_by_key.values())
 
 
+def _dataset_selected(name, datasets):
+    """2026-11-30: dataset-name prefix match; an entry ending in '$' matches that partition dir exactly (ZZto4L_1$ without ZZto4L_10-19)."""
+    return any(name == d[:-1] if d.endswith("$") else name.startswith(d) for d in datasets)
+
+
 def process_era(
     input_dir: Path,
     output_dir: Path,
@@ -358,10 +363,12 @@ def process_era(
     # Find all parquet files, then collapse condor-resubmission duplicates
     # (see dedupe_parquet_files_by_source) down to one copy per source file
     raw_parquet_files = list(era_input.glob('**/*.parquet'))
+    if os.environ.get('HCZZ_SCORE_NOMINAL_ONLY') == '1':   # 2026-12-01 (side tests on the full-shift production): nominal base/*.parquet only, no base/<shift>/ dirs
+        raw_parquet_files = [f for f in raw_parquet_files if f.parent.name == 'base']
     if datasets:
         raw_parquet_files = [
             f for f in raw_parquet_files
-            if f.relative_to(era_input).parts[0].startswith(tuple(datasets))
+            if _dataset_selected(f.relative_to(era_input).parts[0], datasets)
         ]
     parquet_files = dedupe_parquet_files_by_source(raw_parquet_files)
     logger.info(

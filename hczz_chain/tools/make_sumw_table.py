@@ -45,7 +45,9 @@ args = p.parse_args()
 
 # condor submit dirs with partitions.json of each production job (hczz_chain/config.sh HCZZ_CONDOR_DIRS, ':'-separated)
 CONDOR = _os.environ.get("HCZZ_CONDOR_DIRS", _os.path.join(REPO, "condor") + ":/afs/cern.ch/user/s/snandaku/Higgscharmnew/higgscharm/condor").split(":")
-WFS = ["hplusc_mva_4class_ctag2d_lepsf_bkg", "hplusc_mva_4class_ctag2d_lepsf_fschad",  # 2026-11-04 lepsf reprocessing
+WFS = ["hplusc_mva_4class_ctag2d_jkinnom_bkg", "hplusc_mva_4class_ctag2d_jkinnom_fschad",  # 2026-12-02 final names (= tagranknom renamed)
+       "hplusc_mva_4class_ctag2d_tagranknom_bkg", "hplusc_mva_4class_ctag2d_tagranknom_fschad",  # 2026-11-25 tagranknom (same input files as the final production, nominal only)
+       "hplusc_mva_4class_ctag2d_lepsf_bkg", "hplusc_mva_4class_ctag2d_lepsf_fschad",  # 2026-11-04 lepsf reprocessing
        "hplusc_mva_4class_ctag2d_lepss_bkg", "hplusc_mva_4class_ctag2d_lepss_fschad",  # 2026-10-30 lepss reprocessing
        "hplusc_mva_4class_ctag2d_jecshifts_bkg",  # 2026-10-23: V4/V3 background reprocessing (10-22)
        "hplusc_mva_4class_ctag2d", "hplusc_mva_4class_ctag2d_jecshifts", "hplusc_mva_4class_ctag2d_jecshifts_fschad",

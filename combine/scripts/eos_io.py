@@ -12,6 +12,7 @@ first and fall back to xrootd. Every function raises on failure.
 """
 import io
 import os
+import re
 import json
 
 XRD_URL = "root://eosuser.cern.ch"
@@ -173,3 +174,172 @@ def _pdf_hessian(tab):
 def parquet_columns(path):
     import pyarrow.parquet as pq
     return pq.ParquetFile(_parquet_source(path)).schema_arrow.names
+
+# 2026-11-24 study: HCZZ_NONL0=1 keeps only events with >= 1 of the 3 leading jets outside the 2D L0 c-tag category (nonl0_filter.py); installed here, innermost, so the dump/optimiser and unroll wrappers see the filtered events too
+if os.environ.get("HCZZ_NONL0") == "1":
+    import atexit as _atexit
+    import sys as _sys
+    _sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    import nonl0_filter as _nonl0
+    _nonl0.install(_sys.modules[__name__])
+    _atexit.register(_nonl0.report)
+
+# 2026-11-25 study: HCZZ_NJET = ge1 | 1 | ge2 keeps only events with that jet multiplicity (njet_filter.py; 1-jet / >= 2-jet SRs as H+c -> WW), installed innermost like HCZZ_NONL0
+if os.environ.get("HCZZ_NJET"):
+    import atexit as _atexit
+    import sys as _sys
+    _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import njet_filter as _njet
+    _njet.install(_sys.modules[__name__])
+    _atexit.register(_njet.report)
+
+
+# 2026-11-26: HCZZ_PDF_EIG=1 (create_datacards_ctag2d_100150.py): requested weight_lhe_pdf_eig<k>{Up,Down} columns are
+# synthesised from the stored eigenvector ratios lhepdf_eig<k> (productions after 2026-11-26): Up = weight_nominal * r_k,
+# Down = weight_nominal * (2 - r_k) (symmetric Hessian). Files without them: if weight_lhe_pdfUp equals weight_nominal
+# (sample without PDF weights, e.g. bbH) or the sample is an old-gridpack H+b (its PDF weights are transferred / broken),
+# the eigenvector columns are nominal copies; any other file with real lhe_pdf weights but no eigenvector columns is an
+# older production and stops the builder. Installed outermost (after the row filters above).
+if os.environ.get("HCZZ_PDF_EIG") == "1":
+    import re as _re
+    _read_before_pdfeig = read_parquet
+    _EIG_PFX = "weight_lhe_pdf_eig"
+    _OLD_HB = _re.compile(r"/(HPlusBottom(?!4FS)[^/]*|20\d\d(pre|post)(EE|BPix)HB[^/]*)/")
+
+    def read_parquet(path, columns=None):
+        if columns is None or not any(c.startswith(_EIG_PFX) for c in columns):
+            return _read_before_pdfeig(path, columns)
+        import numpy as np
+        import pyarrow as pa
+        want = [c for c in columns if c.startswith(_EIG_PFX)]
+        rest = [c for c in columns if not c.startswith(_EIG_PFX)]
+        avail = set(parquet_columns(path))
+        raw = {c: "lhepdf_eig" + c[len(_EIG_PFX):len(_EIG_PFX) + 3] for c in want}
+        have_eig = all(r in avail for r in raw.values())
+        if not have_eig:
+            if "weight_lhe_pdfUp" not in avail:
+                return _read_before_pdfeig(path, rest)   # no PDF weights at all: builder's missing-column fallback
+            chk = _read_before_pdfeig(path, ["weight_nominal", "weight_lhe_pdfUp"])
+            nom_ = np.asarray(chk.column("weight_nominal").to_numpy(zero_copy_only=False), dtype=float)
+            up_ = np.asarray(chk.column("weight_lhe_pdfUp").to_numpy(zero_copy_only=False), dtype=float)
+            if not (np.allclose(up_, nom_, rtol=1e-6, atol=0) or _OLD_HB.search(path.replace("\\", "/"))):
+                raise SystemExit(f"HCZZ_PDF_EIG=1: {path} has real lhe_pdf weights but no lhepdf_eig columns "
+                                 f"(production before 2026-11-26); reprocess or unset HCZZ_PDF_EIG")
+        extra = [c for c in (sorted(set(raw.values())) if have_eig else []) + ["weight_nominal"] if c not in rest]
+        tab = _read_before_pdfeig(path, rest + extra)
+        w = np.asarray(tab.column("weight_nominal").to_numpy(zero_copy_only=False), dtype=float)
+        for c in want:
+            if have_eig:
+                r = np.asarray(tab.column(raw[c]).to_numpy(zero_copy_only=False), dtype=float)
+                v = w * r if c.endswith("Up") else w * (2.0 - r)
+            else:
+                v = w
+            tab = tab.append_column(c, pa.array(v))
+        for c in extra:
+            tab = tab.drop([c])
+        return tab
+
+
+# 2026-11-26: HCZZ_CTAG_RENORM=1 removes the normalisation effect of the 2D c-tag SF (Livio Redard-Jacot: the SFs change
+# the inclusive yield, 2024 +4-5%, 2022 0-2%; ours, tagranknom >= 1 jet: 2024 qqZZ +2.0, ggZZ +3.9, ggH +2.9, H+c 4FS +7.9 %).
+# Per (era, sample) R = sum(w) / sum(w / SF_ctag2d) over ALL nominal events of the sample's base/ directory (the >= 1 jet
+# preselection, no mass window, before any row filter), SF_ctag2d = the stored partial weight weight_CMS_ctag2d_<year>;
+# on read, weight_nominal and every weight_*Up / weight_*Down column of that sample (nominal and shift directories) is divided
+# by R, so the SF only reshapes. One factor from the nominal SF; the c-tag variations keep their effect relative to it.
+# Only meaningful for productions WITHOUT a c-tag requirement (tagrank*, not the BTV-Loose final_*). Not combined with the
+# post-hoc HCZZ_CTAG2D_SF update: R uses the new SF (2026-11-26, below). Installed outermost.
+if os.environ.get("HCZZ_CTAG_RENORM") == "1":
+    import re as _re2
+    # 2026-11-26 (user: use the new SF files): with HCZZ_CTAG2D_SF the applied SF is SF_new (ctag2d_sfnew reweights w by SF_new/SF_old per event),
+    # so R = sum(w SF_new/SF_old) / sum(w / SF_old) over the dataset (same old/new event SFs as ctag2d_sfnew); old file paths captured here, before
+    # ctag2d_sfnew.install repoints correction_files. Eras without a new file (2023) keep R from the stored SF.
+    _SFNEW = None
+    if os.environ.get("HCZZ_CTAG2D_SF"):
+        import sys as _sys; _sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repo root for analysis.corrections (make_sumw_table imports eos_io first)
+        import ctag2d_sfnew as _sfn
+        from analysis.corrections.utils import correction_files as _cf
+        _SFNEW = (_sfn, dict(_cf["ctagging_2d"]), _sfn.VERSIONS[os.environ["HCZZ_CTAG2D_SF"]])
+    _read_before_ctagrenorm = read_parquet
+    _CTAG_R = {}
+    _SAMPLE_RE = _re2.compile(r"^(.*/(20\d\d[A-Za-z]*)/[^/]+)/base/")
+
+    # 2026-11-26: signal and H+b samples get one factor per GEN-jet region (n_genc10 / n_genb10 == 0 and >= 1), so each stitching
+    # piece keeps its own yield (whole-sample R differed from the region R by up to 0.5%: 2024 4FS all +3.96% vs 0c +4.48%,
+    # 3FS all +3.83% vs >=1c +4.19%); per-region factors also preserve the whole-sample total, so pooled modes stay correct.
+    def _region_col(sample):
+        if sample.startswith(("HPlusCharm", "Stitch3FS_cH")):
+            return "n_genc10"
+        if sample.startswith("HPlusBottom") or re.search(r"\d{4}\w*HB(_\d+)?$", sample):
+            return "n_genb10"
+        return None
+
+    def _dataset_base(sample):
+        """Output directories of one dataset are <key> and <key>_<n> (chunk groups); strip a chunk index (< 2000, so year
+        suffixes such as _2024 stay). R per directory fluctuated by -6..+13% (2024 H+c, ~1100 events per directory), so R
+        is computed over the whole dataset (all its directories in the era)."""
+        m = re.match(r"^(.*)_(\d{1,4})$", sample)
+        return m.group(1) if m and int(m.group(2)) < 2000 else sample
+
+    def _ctag_r(root, era):
+        """{None: R} or {0: R_0, 1: R_>=1} for the DATASET of the sample directory at root."""
+        era_dir, sample0 = root.rsplit("/", 1)
+        base = _dataset_base(sample0)
+        key = f"{era_dir}/{base}"
+        if key in _CTAG_R:
+            _CTAG_R[root] = _CTAG_R[key]
+            return _CTAG_R[key]
+        dirs = [f"{era_dir}/{d}" for d in listdir(era_dir) if _dataset_base(d) == base]
+        import numpy as np
+        import pyarrow.parquet as pq
+        yr = "2024" if era.startswith("2024") else ("2025" if era.startswith("2025") else ("2026" if era.startswith("2026") else era[:4]))
+        col = f"weight_CMS_ctag2d_{yr}"
+        sample = base
+        rc = _region_col(sample)
+        acc = {}
+        for f in [g for d in dirs for g in files(f"{d}/base", ".parquet")]:
+            pf = pq.ParquetFile(_parquet_source(f))
+            names = pf.schema_arrow.names
+            if col not in names or "weight_nominal" not in names or (rc and rc not in names):
+                continue
+            upd = _SFNEW is not None and era in _SFNEW[2] and set(_SFNEW[0].jet_cols(era)) <= set(names)
+            t = pf.read(columns=["weight_nominal", col] + ([rc] if rc else []) + (_SFNEW[0].jet_cols(era) if upd else []))
+            w = np.asarray(t.column("weight_nominal").to_numpy(zero_copy_only=False), dtype=float)
+            sf = np.asarray(t.column(col).to_numpy(zero_copy_only=False), dtype=float)
+            if upd:   # applied weight = w SF_new / SF_old (as ctag2d_sfnew); the no-SF weight w / SF stays the same
+                s_old, s_new = _SFNEW[0].event_sf(t, era, _SFNEW[1][era]), _SFNEW[0].event_sf(t, era, _SFNEW[2][era])
+                rr = np.where(s_old > 0, s_new / np.where(s_old > 0, s_old, 1.0), 1.0)
+                sf, w = sf * rr, w * rr
+            reg = (np.asarray(t.column(rc).to_numpy(zero_copy_only=False)) >= 1).astype(int) if rc else np.zeros(len(w), int)
+            ok = np.isfinite(w) & np.isfinite(sf) & (sf > 0)
+            for g in (0, 1):
+                m = ok & (reg == g)
+                a = acc.setdefault(g, [0.0, 0.0]); a[0] += w[m].sum(); a[1] += (w[m] / sf[m]).sum()
+        r = {g: (a[0] / a[1] if a[1] != 0 and a[0] != 0 else 1.0) for g, a in acc.items()}
+        out = r if rc else {None: r.get(0, 1.0)}
+        _CTAG_R[key] = _CTAG_R[root] = (rc, out)
+        print(f"  [ctag renorm] {era} {sample} ({len(dirs)} dirs): " + ", ".join(f"R{'' if g is None else ('(' + rc + '=0)' if g == 0 else '(' + rc + '>=1)')} = {v:.4f}"
+                                                         for g, v in out.items()), flush=True)
+        return _CTAG_R[key]
+
+    def read_parquet(path, columns=None):
+        m = _SAMPLE_RE.match(path.replace("\\", "/"))
+        if m is None:
+            return _read_before_ctagrenorm(path, columns)
+        rc, rs = _ctag_r(m.group(1), m.group(2))
+        extra = [rc] if (rc and columns is not None and rc not in columns and rc in set(parquet_columns(path))) else []
+        tab = _read_before_ctagrenorm(path, None if columns is None else list(columns) + extra)
+        wc = [c for c in tab.column_names if c == "weight_nominal" or (c.startswith("weight_") and c.endswith(("Up", "Down")))]
+        import numpy as np
+        import pyarrow as pa
+        if wc and any(v != 1.0 for v in rs.values()):
+            if rc and rc in tab.column_names:
+                reg = (np.asarray(tab.column(rc).to_numpy(zero_copy_only=False)) >= 1).astype(int)
+                f = np.where(reg == 1, rs.get(1, 1.0), rs.get(0, 1.0))
+            else:
+                f = rs.get(None, rs.get(0, 1.0))
+            for c in wc:
+                i = tab.column_names.index(c)
+                tab = tab.set_column(i, c, pa.array(np.asarray(tab.column(c).to_numpy(zero_copy_only=False), dtype=float) / f))
+        for c in extra:
+            tab = tab.drop([c])
+        return tab

@@ -114,7 +114,7 @@ def configure(eras, split_higgs=True, sumw_key="sumw_preveto"):
     for era in eras:
         if era not in dc.LUMINOSITY_PB:
             if era == "2024":
-                dc.LUMINOSITY_PB[era] = 108960.0      # analysis/postprocess/luminosity.yaml
+                dc.LUMINOSITY_PB[era] = 109856.3      # analysis/postprocess/luminosity.yaml (2026-11-25, was 108960.0)
             else:
                 raise SystemExit(f"no luminosity for era {era} in the datacard builder")
     dc.SUMW_KEY = sumw_key

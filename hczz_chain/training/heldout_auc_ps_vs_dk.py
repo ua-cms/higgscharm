@@ -5,7 +5,7 @@ def sm(x):
     e = np.exp(x - x.max(1, keepdims=True)); return e / e.sum(1, keepdims=True)
 K = (0.40, 0.15, 0.45)
 F = {"P(S)": lambda p: p[:, 2], "D_kappa": lambda p: p[:, 2] / (p[:, 2] + K[0] * p[:, 0] + K[1] * p[:, 1] + K[2] * p[:, 3])}
-B = [("qqZZ", [0]), ("ggZZ", [1]), ("OH", [4, 5, 6, 7, 8, 9]), ("all", [0, 1, 4, 5, 6, 7, 8, 9])]
+B = [("qqZZ", [0]), ("ggZZ", [1]), ("OH", [4, 5, 6, 7, 8, 9, 10]), ("all", [0, 1, 4, 5, 6, 7, 8, 9, 10])]
 def ew(s, proc, era, e, bp):
     m = np.isin(proc, [2, 3] + bp) & (era == e); w = np.zeros(len(s)); y = np.isin(proc, [2, 3])
     for c in [2, 3] + bp:

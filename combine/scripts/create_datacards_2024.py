@@ -11,7 +11,7 @@ only gained era-aware switches whose defaults reproduce the 2022/2023 cards:
     allowed without a 3FS sample.
 
 Set here, for 2024:
-  - LUMINOSITY_PB["2024"] = 108960.0 (analysis/postprocess/luminosity.yaml);
+  - LUMINOSITY_PB["2024"] = 109856.3 (analysis/postprocess/luminosity.yaml; 2026-11-25 brilcalc normtag_PHYSICS, Run2024C-I, was 108960.0);
   - sumw = the sidecars' PRE-jet-veto "sumw_preveto" (the 2022/23 cards get the same quantity from
     --sumw-table; the 2024 sidecar coverage was checked against the input files, final_check.py);
   - muon ID SF: inside weight_nominal in the 2024 production (workflow has the muon block), so the flat
@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # this combine/s
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repository root (was the EOS Higgscharmnew checkout)
 
 ERAS_2024 = ["2024"]
-LUMI_2024_PB = 108960.0
+LUMI_2024_PB = 109856.3
 
 _a = sys.argv
 if "--eras" not in _a:
@@ -69,6 +69,8 @@ if dc.JES_REGROUPED:
     dc.JES_ERA_SUFFIX = {"2024": "2024"}
     dc.JECSHIFTS_SYSTEMATICS = ([f"CMS_scale_j_{s}" for s in dc.JES_CORR_SOURCES] + [f"CMS_scale_j_{s}_2024" for s in dc.JES_ERA_SOURCES] + ["CMS_res_j_2024"]
                                 + [s for s in dc.JECSHIFTS_SYSTEMATICS if not s.startswith(("CMS_scale_j", "CMS_res_j"))])
+if os.environ.get("HCZZ_NO_SHIFTS") == "1":   # 2026-11-25: no shift-dir nuisances (see create_datacards_ctag2d_100150.py)
+    dc.JECSHIFTS_SYSTEMATICS = []
 
 import create_datacards_ctag2d_100150_rawsf as rs
 import create_datacards_ctag2d_100150_decorr as dec

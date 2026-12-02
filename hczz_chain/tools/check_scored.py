@@ -4,7 +4,7 @@ reads (the same selection: --datasets prefixes, dedupe_parquet_files_by_source) 
 readable, with the same number of rows and the MVA columns. Catches files lost to EOS quota / write errors, which the scorer does
 not always report (2026-10-28: scoring exited 0 on quota errors). Exit 1 and list the bad files otherwise.
   check_scored.py --raw-dir <prod>/<workflow> --scored-dir <..._scored_model> --era <era> [--datasets p1 p2 ...]"""
-import argparse, sys
+import argparse, os, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import pyarrow.parquet as pq
@@ -20,8 +20,10 @@ ap.add_argument("--workers", type=int, default=32)
 a = ap.parse_args()
 era_in, era_out = Path(a.raw_dir) / a.era, Path(a.scored_dir) / a.era
 raw = list(era_in.glob("**/*.parquet"))
+if os.environ.get("HCZZ_SCORE_NOMINAL_ONLY") == "1":   # 2026-12-01: same nominal-only selection as run_mva_postprocess
+    raw = [f for f in raw if f.parent.name == "base"]
 if a.datasets:
-    raw = [f for f in raw if f.relative_to(era_in).parts[0].startswith(tuple(a.datasets))]
+    raw = [f for f in raw if any(f.relative_to(era_in).parts[0] == d[:-1] if d.endswith("$") else f.relative_to(era_in).parts[0].startswith(d) for d in a.datasets)]   # 2026-11-30: 'name$' = exact partition dir
 files = dedupe_parquet_files_by_source(raw)
 
 

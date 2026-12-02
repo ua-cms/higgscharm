@@ -3,13 +3,14 @@
 '2016postVFP': 16812.151722
 '2017': 41479.680528
 '2018': 59832.422397
+# 2022-2024 (2026-11-25): brilcalc --normtag normtag_PHYSICS.json (cvmfs 2025-12-19) on analysis/data/lumimask golden JSONs, restricted to the eras in our data filesets (no Run B: 2022 from 355862, 2023 from 367094, 2024 from 379415; preEE/postEE at 359022, preBPix/postBPix at 369803). 2022 unchanged; 2023/2024 were the old preliminary values 17794.0/9450.0/108960.0 (pre DP-2024-068 recalibration).
 '2022': 34652.1
-'2023': 27244.0
+'2023': 27755.8
 '2022preEE': 7980.4
 '2022postEE': 26671.7
-'2023preBPix': 17794.0
-'2023postBPix': 9450.0
-'2024': 108960.0
+'2023preBPix': 18062.7
+'2023postBPix': 9693.1
+'2024': 109856.3
 # 2025: brilcalc on Cert_Collisions2025_391658_398903_Golden.json --begin 392113 (Runs C-G;
 # Run B, 24 golden runs / 0.259 fb-1, excluded -- no B in JEC/vetomap), STABLE BEAMS,
 # NO normtag (normtag_PHYSICS does not cover 2025 yet, 2026-10-05) -- preliminary, revisit.

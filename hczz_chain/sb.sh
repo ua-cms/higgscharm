@@ -13,6 +13,9 @@ HERE=${HCZZ_REPO:+$HCZZ_REPO/hczz_chain}; HERE=${HERE:-$(cd "$(dirname "${BASH_S
 TOOLS=$HERE/tools; INPUTS=$HERE/inputs; SCRIPTS=$HCZZ_REPO/combine/scripts; cd $HCZZ_REPO
 RAWB=$HCZZ_OUTPUTS/$HCZZ_WF_SR; RAWS=$HCZZ_OUTPUTS/$HCZZ_WF_SIG; BKG=${RAWB}_scored_$HCZZ_MODEL; SIG=${RAWS}_scored_$HCZZ_MODEL
 MO=$HCZZ_OUTPUTS/${HCZZ_WF_CR}_merged_perjet; SUMW=$HCZZ_RUN/sumw; KT=k$(echo $HCZZ_KAPPA | tr -d . | tr , _)
+# 2026-11-30 (user: m4l sideband fit with the final jkin chain as a cross-check): card suffixes + stitched H+b exactly as run.sh (CTSFX, HBSFX)
+CTSFX=${HCZZ_CTAG2D_SF:+_ctsf$HCZZ_CTAG2D_SF}$([ "${HCZZ_CTAG2D_TOTAL:-0}" = 1 ] && echo _cttot); KT=$KT$CTSFX
+RAWH=$HCZZ_OUTPUTS/$HCZZ_WF_HB; HBS=${RAWH}_scored_$HCZZ_MODEL; HBSFX=; [ "$HCZZ_HB_MODE" = stitched ] && HBSFX=_hbst
 CARDS=$HCZZ_RUN/cards/${HCZZ_MODEL}_$KT
 SBW=${HCZZ_SB_WINDOWS:-70,105,160,180}; SBM=${HCZZ_SB_MEDGES:-70,85,95,105,125}            # windows; per-category edges in m' (= m4l, m4l - 55 above 160)
 TAG=sb$(echo $SBW | tr -d ,); ZXEST=$HCZZ_RUN/zx_estimate_$TAG; ZX=$HCZZ_RUN/zx_mva_${HCZZ_MODEL}_$TAG
@@ -28,8 +31,8 @@ print(','.join(f'{x:.9f}' for x in sorted({round((j + (m - m0) / (m1 - m0)) / K,
 
 stage=$1; P=${2:-2223}; shift
 case $P in
-2223) SR=$CARDS/2223/card_b0p1r0p5cat40; W=$CARDS/2223_$TAG; ERAS="$HCZZ_ERAS_2223"; UNROLL=create_datacards_unroll_2d.py ;;   # nominal r < 448.0
-2024) SR=$CARDS/2024_kappa/card_b0p1r0p5cat40; W=$CARDS/2024_kappa_$TAG; ERAS=2024; UNROLL=create_datacards_unroll_2d_2024.py ;;  # nominal r < 282.0
+2223) SR=$CARDS/2223$HBSFX/card_b0p1r0p5cat40; W=$CARDS/2223${HBSFX}_$TAG; ERAS="$HCZZ_ERAS_2223"; UNROLL=create_datacards_unroll_2d.py ;;   # nominal r < 448.0
+2024) SR=$CARDS/2024_kappa$HBSFX/card_b0p1r0p5cat40; W=$CARDS/2024_kappa${HBSFX}_$TAG; ERAS=2024; UNROLL=create_datacards_unroll_2d_2024.py ;;  # nominal r < 282.0
 *) [ $stage = combo ] || { echo "period: 2223 | 2024"; exit 1; } ;;
 esac
 KC=$W/card_sb
@@ -51,11 +54,13 @@ card)  # builder arguments of run.sh card2223 / card2024 kappa except the mass w
     A="--scored-dir $BKG --jecshifts-dir $BKG --automcstats-threshold 10 --eras $ERAS --zx-dir $ZX --mass-window $LO $HI --sumw-table $SUMW/sumw_table.json --fs-scored-dir $SIG --sumw-4fs-dir $RAWS"
     A="$A --signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --sumw-3fs-dir $RAWS --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --pdf-ch $HCZZ_PDF_CH --gg-scale-json-dir $INPUTS/gg_scale_new4fs"
     A="$A --ctag2d-capfix none --fs-prescribed full --fs-scale-mode separate --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
+    [ -n "$HBSFX" ] && A="$A --hb-mode stitched --hb-scored-dir $HBS --hb-sumw-dir $RAWH"
   else
     export HCZZ_ALLOW_MISSING_SYST=$HCZZ_ALLOW_MISSING_SYST_2024
     A="--scored-dir $BKG --jecshifts-dir $BKG --sumw-dir $RAWB --zx-dir $ZX --automcstats-threshold 10 --eras 2024 --mass-window $LO $HI --fs-scored-dir $BKG --sumw-4fs-dir $RAWB --sumw-3fs-dir $RAWB"
     A="$A --signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --gg-scale-json-dir $INPUTS/gg_scale_new4fs --fs-prescribed full --fs-scale-mode separate"
     A="$A --pdf-ch $HCZZ_PDF_CH --ctag2d-capfix none --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
+    [ -n "$HBSFX" ] && A="$A --hb-mode stitched --hb-scored-dir $BKG --hb-sumw-dir $RAWB"
   fi
   ( cd $SCRIPTS; python3 -u $TOOLS/$UNROLL --unroll-score-cats $SC $A --bin-edges $U --output $KC > $KC/build.log 2>&1 )
   grep -q "\[Done\]" $KC/build.log || { log "CARD BUILD FAILED ($KC/build.log)"; exit 3; }
@@ -70,10 +75,10 @@ fits)
   source /cvmfs/cms.cern.ch/cmsset_default.sh >/dev/null 2>&1; cd $HCZZ_COMBINE_SRC; eval \$(scramv1 runtime -sh 2>/dev/null)
   python3 -u $TOOLS/sb_fits.py --sr $SR --sb $KC --out $W/fits" 2>&1 | tee $W/fits.log; exit ${PIPESTATUS[0]} ;;
 combo)
-  O=$HCZZ_RUN/combo/${HCZZ_MODEL}_${KT}_2024kappa_$TAG; mkdir -p $O
+  O=$HCZZ_RUN/combo/${HCZZ_MODEL}_${KT}_2024kappa${HBSFX}_$TAG; mkdir -p $O
   env -i HOME=$HOME USER=$USER PATH=/usr/bin:/bin bash -c "
   source /cvmfs/cms.cern.ch/cmsset_default.sh >/dev/null 2>&1; cd $HCZZ_COMBINE_SRC; eval \$(scramv1 runtime -sh 2>/dev/null)
-  python3 -u $TOOLS/sb_combo.py --f2223 $CARDS/2223_$TAG/fits --f2024 $CARDS/2024_kappa_$TAG/fits --decorrelate $TOOLS/decorrelate_2024.py --out $O" 2>&1 | tee $O/combo.log
+  python3 -u $TOOLS/sb_combo.py --f2223 $CARDS/2223${HBSFX}_$TAG/fits --f2024 $CARDS/2024_kappa${HBSFX}_$TAG/fits --decorrelate $TOOLS/decorrelate_2024.py --out $O" 2>&1 | tee $O/combo.log
   exit ${PIPESTATUS[0]} ;;
 *) sed -n 2,10p $0; exit 1 ;;
 esac

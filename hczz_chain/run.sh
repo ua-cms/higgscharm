@@ -29,7 +29,7 @@ limit() {  # <card dir> <datacard> <name> <limits.txt>: blind expected limit, As
   T=\$(mktemp -d /tmp/hczz_$3_XXXX); cp $1/* \$T/; cd \$T
   text2workspace.py $2 -o ws.root > t2w.log 2>&1 && combine -M AsymptoticLimits -m 120 --run blind --rAbsAcc 0.00001 --rRelAcc 0.00001 ws.root -n $3 > limit.log 2>&1
   cp t2w.log limit.log $1/; echo \"$3: \$(grep 'Expected 50.0%' limit.log) \$(date)\" >> $4; rm -rf \$T"
-  grep -q "^$3: Expected" $4 || { log "LIMIT FAILED: $1/limit.log"; return 1; }
+  tail -n 1 $4 | grep -q "^$3: Expected" || { log "LIMIT FAILED: $1/limit.log"; return 1; }   # 2026-11-26: this run's line only (old lines made a failed rerun pass)
   grep "^$3:" $4 | tail -1
 }
 
@@ -129,12 +129,14 @@ combo)
   T=${1:-kappa}; C23=$CARDS/2223$HBSFX/card_b0p1r0p5cat40; C24=$CARDS/2024_$T$HBSFX/card_b0p1r0p5cat40; W=$HCZZ_RUN/combo/${HCZZ_MODEL}_${KT}_2024$T$HBSFX; mkdir -p $W
   env -i HOME=$HOME USER=$USER PATH=/usr/bin:/bin bash -c "
   source /cvmfs/cms.cern.ch/cmsset_default.sh >/dev/null 2>&1; cd $HCZZ_COMBINE_SRC; eval \$(scramv1 runtime -sh 2>/dev/null)
-  T=\$(mktemp -d /tmp/hczz_comb_XXXX); cd \$T; mkdir y2223 y2024; cp $C23/* y2223/
-  python3 $TOOLS/decorrelate_2024.py $C24 datacard_mva_with_zx.txt y2024 > $W/decorrelate.log 2>&1 || exit 1
+  T=\$(mktemp -d /tmp/hczz_comb_XXXX); cd \$T; mkdir y2223 y2024 src2024; cp $C23/* y2223/; cp $C24/* src2024/
+  python3 $TOOLS/decorrelate_2024.py src2024 datacard_mva_with_zx.txt y2024 > $W/decorrelate.log 2>&1 || exit 1   # 2026-11-26: local copy first (direct ROOT reads from /eos returned corrupted TH1D twice: lumi1125, tagrank hbst CB_tag)
   combineCards.py y2223=y2223/datacard_mva_with_zx.txt y2024=y2024/datacard_mva_with_zx.txt > comb.txt; cp comb.txt $W/
   for c in comb y2024; do [ \$c = comb ] && card=comb.txt || card=y2024/datacard_mva_with_zx.txt
     text2workspace.py \$card -o ws_\$c.root > t2w_\$c.log 2>&1 && combine -M AsymptoticLimits -m 120 --run blind --rAbsAcc 0.00001 --rRelAcc 0.00001 ws_\$c.root -n \$c > limit_\$c.log 2>&1
     cp t2w_\$c.log limit_\$c.log $W/; echo \"\$c: \$(grep 'Expected 50.0%' limit_\$c.log) \$(date)\" >> $W/limits.txt; done; rm -rf \$T" || { log "COMBINATION FAILED ($W)"; exit 1; }
+  # 2026-11-26: both lines of THIS run must carry a limit (text2workspace errors used to leave empty lines and exit 0, e.g. lumi1125 CB)
+  [ $(tail -n 2 $W/limits.txt | grep -c "Expected 50.0%") -eq 2 ] || { log "COMBINATION FAILED: no limit in $W/limits.txt (see t2w_*.log)"; tail -n 2 $W/limits.txt; exit 1; }
   cat $W/limits.txt ;;
 *) sed -n 3,11p $0; exit 1 ;;
 esac
