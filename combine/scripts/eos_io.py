@@ -175,16 +175,7 @@ def parquet_columns(path):
     import pyarrow.parquet as pq
     return pq.ParquetFile(_parquet_source(path)).schema_arrow.names
 
-# 2026-11-24 study: HCZZ_NONL0=1 keeps only events with >= 1 of the 3 leading jets outside the 2D L0 c-tag category (nonl0_filter.py); installed here, innermost, so the dump/optimiser and unroll wrappers see the filtered events too
-if os.environ.get("HCZZ_NONL0") == "1":
-    import atexit as _atexit
-    import sys as _sys
-    _sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    import nonl0_filter as _nonl0
-    _nonl0.install(_sys.modules[__name__])
-    _atexit.register(_nonl0.report)
-
-# 2026-11-25 study: HCZZ_NJET = ge1 | 1 | ge2 keeps only events with that jet multiplicity (njet_filter.py; 1-jet / >= 2-jet SRs as H+c -> WW), installed innermost like HCZZ_NONL0
+# HCZZ_NJET=ge1 (final chain): >= 1 selected jet on every table, Z+X included (njet_filter.py), installed innermost so the dump/optimiser and unroll wrappers see the filtered events
 if os.environ.get("HCZZ_NJET"):
     import atexit as _atexit
     import sys as _sys

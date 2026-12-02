@@ -10,8 +10,9 @@ D=${HCZZ_DAG_DIR:-$HOME/condor_hczz_chain/$(basename $HCZZ_RUN)}; mkdir -p $D; c
 printf '#!/bin/bash\nexec bash %s/run.sh "$@"\n' "$HERE" > run_chain.sh; chmod +x run_chain.sh
 # the settings of this shell go into every node explicitly (DAGMan does not pass the submitting environment reliably)
 ENVS="HCZZ_REPO=$HCZZ_REPO HCZZ_RUN=$HCZZ_RUN HCZZ_MODEL=$HCZZ_MODEL HCZZ_KAPPA=$HCZZ_KAPPA HCZZ_OUTPUTS=$HCZZ_OUTPUTS HCZZ_CONDOR_DIRS=$HCZZ_CONDOR_DIRS HCZZ_FR_DIR=$HCZZ_FR_DIR HCZZ_SIGNAL_2024=$HCZZ_SIGNAL_2024 HCZZ_WF_SR=$HCZZ_WF_SR HCZZ_WF_SIG=$HCZZ_WF_SIG HCZZ_WF_CR=$HCZZ_WF_CR HCZZ_WF_HB=$HCZZ_WF_HB HCZZ_HB_MODE=$HCZZ_HB_MODE HCZZ_ELE_SHIFTS=$HCZZ_ELE_SHIFTS HCZZ_JES_REGROUPED=$HCZZ_JES_REGROUPED HCZZ_ZZ_KFACTOR_WEIGHTS=$HCZZ_ZZ_KFACTOR_WEIGHTS X509_USER_PROXY=$X509_USER_PROXY"
-# 2026-12-02: the builder / scoring switches of the final chain (hczz_chain/final_jkin.env) go into every node when set
-for v in HCZZ_JET_ORDER HCZZ_ZX_TAGRANK HCZZ_NJET HCZZ_DROP_BBH HCZZ_PDF_EIG HCZZ_CTAG_RENORM HCZZ_CTAG_DROP_L0 HCZZ_CTAG_L0_PROP HCZZ_CTAG2D_SF HCZZ_LUMI_RUN3 HCZZ_QQZZ_SCALE_ASYM; do
+# the builder / scoring switches (config.sh) go into every node when set
+for v in HCZZ_JET_ORDER HCZZ_NJET HCZZ_DROP_BBH HCZZ_PDF_EIG HCZZ_CTAG_RENORM HCZZ_CTAG_DROP_L0 HCZZ_CTAG_L0_PROP HCZZ_CTAG2D_SF HCZZ_LUMI_RUN3 HCZZ_QQZZ_SCALE_ASYM \
+         HCZZ_HIGGS_HF HCZZ_PDF_NORM HCZZ_ALPHAS_SCALE HCZZ_GGZZ_KFAC_NORM; do
   [ -n "${!v}" ] && ENVS="$ENVS $v=${!v}"; done
 node() {  # <name> <flavour> <cpus> <mem MB> <run.sh args...>
   local n=$1 f=$2 c=$3 m=$4; shift 4

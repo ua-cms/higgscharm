@@ -5,19 +5,21 @@ HCZZ_REPO=${HCZZ_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 
 # --- production (parquets) ---
 export HCZZ_OUTPUTS=${HCZZ_OUTPUTS:-/eos/user/s/snandaku/higgscharm/outputs}             # submit_condor.py writes <outputs>/<workflow>/<era>/<dataset>/ (analysis/utils/path_handler.py reads HCZZ_OUTPUTS)
-HCZZ_WF_SR=${HCZZ_WF_SR:-hplusc_mva_4class_ctag2d_final_bkg}                            # SR: backgrounds + data (+ signal for 2024+)
-HCZZ_WF_SIG=${HCZZ_WF_SIG:-hplusc_mva_4class_ctag2d_final_fschad}                      # 2022/23 signal (4FS n_genc10 == 0 + 3FS n_genc10 >= 1)
+# one workflow for backgrounds, data, H+c signal (4FS + 3FS, stitched by n_genc10) and H+b (5FS + 4FS, stitched by n_genb10), every era; the 2026-11 production
+# that made the final result has the same content split into hplusc_mva_4class_ctag2d_tagrank_{bkg,fschad,hb}: set HCZZ_WF_SR/SIG/HB to those to rebuild its cards
+HCZZ_WF_SR=${HCZZ_WF_SR:-hplusc_mva_4class_ctag2d_jkin}
+HCZZ_WF_SIG=${HCZZ_WF_SIG:-hplusc_mva_4class_ctag2d_jkin}
 HCZZ_WF_CR=${HCZZ_WF_CR:-hplusc_mva_4class_CR_merged_final}                            # Z+X control regions (2P2F, 3P1F, SS)
-HCZZ_WF_HB=${HCZZ_WF_HB:-hplusc_mva_4class_ctag2d_final_hb}                            # 2022/23 H+b 5FS FxFx + 4FS with n_genb10 (2026-11-16, for HCZZ_HB_MODE=stitched)
+HCZZ_WF_HB=${HCZZ_WF_HB:-hplusc_mva_4class_ctag2d_jkin}
 HCZZ_NFILES=${HCZZ_NFILES:-15}; HCZZ_JOBFLAVOR=${HCZZ_JOBFLAVOR:-workday}
 export HCZZ_CONDOR_DIRS=${HCZZ_CONDOR_DIRS:-$HCZZ_REPO/condor:$HOME/condor_$(basename $HCZZ_REPO):/afs/cern.ch/user/s/snandaku/Higgscharmnew/higgscharm/condor}  # partitions.json of the jobs (Σw table, completeness check)
 export X509_USER_PROXY=${X509_USER_PROXY:-$HOME/private/x509up_u178308}
 
 # --- run directory (Σw table, Z+X estimate, scored Z+X, cards, limits) ---
-HCZZ_RUN=${HCZZ_RUN:-/eos/user/s/snandaku/Analysis/hczz_chain_run}
+HCZZ_RUN=${HCZZ_RUN:-/eos/user/s/snandaku/Analysis/hczz_chain_run}   # the final result is in Analysis/hczz_chain_run_final_jkin (do not reuse it)
 
 # --- MVA (models/registry.yaml) and discriminant ---
-HCZZ_MODEL=${HCZZ_MODEL:-kf_dd_cjdphi_h128l3_3fs24}                                         # registry name; k-fold entries score every event out-of-fold
+HCZZ_MODEL=${HCZZ_MODEL:-kf_dd_jkin_h128l3_trpt}                                           # registry name; k-fold entries score every event out-of-fold; the registry sets HCZZ_JET_ORDER
 HCZZ_KAPPA=${HCZZ_KAPPA:-0.40,0.15,0.45}                                               # D = P(S) / (P(S) + k_qq P(qqZZ) + k_gg P(ggZZ) + k_OH P(OH))
 
 # --- Z+X: fake rates of pkatris (opposite-sign method, 2 |eta| bins: e 1.479 / mu 1.2), read in place ---
@@ -29,12 +31,19 @@ HCZZ_ERAS_2223=${HCZZ_ERAS_2223:-"2022preEE 2022postEE 2023preBPix 2023postBPix"
 HCZZ_SIGMA_4FS_FB=97.62; HCZZ_SIGMA_3FS_FB=55.0; HCZZ_SIGMA_TOTAL_FB=73.30; HCZZ_PDF_CH=1.065   # FS-stitched H+c -> ZZ* signal (Heyen FS envelope), pdf_cH lnN
 HCZZ_OPT=${HCZZ_OPT:-"--km 16 --ks 8 --budgets 20,30,40,50 --bmin 0.1 --relmax 0.5"}       # 2D (D, m4l) bin optimiser; the 40-bin layout is the nominal card
 HCZZ_SIGNAL_2024=${HCZZ_SIGNAL_2024:-stitched}   # 2024 signal: stitched (4FS 0c + 3FS >=1c, 3FS samples since 2026-11-16) or 4fs
-HCZZ_HB_MODE=${HCZZ_HB_MODE:-pooled}   # H+b background: pooled (old 5FS samples of the SR production at the fileset xsec) or stitched (5FS n_genb10 == 0 + 4FS >= 1, K = NNLO/NLO, sum = bbH NNLO 574.8 fb; combine/scripts/hb_stitch.py; 2024 5FS only); stitched cards/combos get the suffix _hbst
+HCZZ_HB_MODE=${HCZZ_HB_MODE:-stitched}   # H+b background: stitched (5FS n_genb10 == 0 + 4FS >= 1, K = NNLO/NLO, sum = bbH NNLO 574.8 fb; combine/scripts/hb_stitch.py; 2024 5FS only; cards/combos get the suffix _hbst) or pooled (5FS samples at the fileset xsec)
 HCZZ_ALLOW_MISSING_SYST_2024=${HCZZ_ALLOW_MISSING_SYST_2024:-scalevar_muR_bbH,scalevar_muF_bbH}
 # builder switches matching the final production (as exported by models.sh of the 2026-11 production chains; 2026-11-17: missing here
 # made the branch card stage look for the old single-JES shift dirs CMS_scale_j_<year>, "missing shift dir"): electron scale/res shifts
 # CMS_scale_e/res_e, the 11 regrouped JES sources (CMS_scale_j_<source>[_<year>]) + JER per era, ZZ k-factors in weight_nominal
 export HCZZ_ELE_SHIFTS=${HCZZ_ELE_SHIFTS:-1} HCZZ_JES_REGROUPED=${HCZZ_JES_REGROUPED:-1} HCZZ_ZZ_KFACTOR_WEIGHTS=${HCZZ_ZZ_KFACTOR_WEIGHTS:-1}
+# final result (2026-12-01): >= 1 jet also on Z+X, no bbH (H+b stitched instead), Hessian PDF per bin from the eigenvector columns, 2D c-tag SF 202610 with
+# per era/sample renormalisation and the L0 rules, LUM POG Run-3 correlations, asymmetric qqZZ scale
+export HCZZ_NJET=${HCZZ_NJET:-ge1} HCZZ_DROP_BBH=${HCZZ_DROP_BBH:-1} HCZZ_PDF_EIG=${HCZZ_PDF_EIG:-1} HCZZ_CTAG2D_SF=${HCZZ_CTAG2D_SF:-202610}
+export HCZZ_CTAG_RENORM=${HCZZ_CTAG_RENORM:-1} HCZZ_CTAG_DROP_L0=${HCZZ_CTAG_DROP_L0:-1} HCZZ_CTAG_L0_PROP=${HCZZ_CTAG_L0_PROP:-1} HCZZ_LUMI_RUN3=${HCZZ_LUMI_RUN3:-1} HCZZ_QQZZ_SCALE_ASYM=${HCZZ_QQZZ_SCALE_ASYM:-1}
+# after the final result, not yet in it (2026-12-02, need the ggH/VBF production with the higgs_HF weight): Higgs+HF for c and b, YR4 PDF+alphas normalisation
+# lnN with shape-only lhe_pdf/alphaS, alphas +-0.0015, gg->ZZ k-factor PDF/alphas shape-only
+#   export HCZZ_HIGGS_HF=1 HCZZ_PDF_NORM=1 HCZZ_ALPHAS_SCALE=0.75 HCZZ_GGZZ_KFAC_NORM=pdf
 
 # --- environments ---
 HCZZ_LCG_PROD=${HCZZ_LCG_PROD:-/cvmfs/sft.cern.ch/lcg/views/LCG_110/x86_64-el9-gcc13-opt/setup.sh}   # coffea-2026 production (setup.sh)

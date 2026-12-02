@@ -46,7 +46,7 @@ def resolve_model(name=None, era=None, registry=None):
             raise ValueError(f"{name}: md5 of {path} is {found}, registry expects {entry['md5'][key]}")
     if era is not None and era not in [str(e) for e in entry.get("eras", [])]:
         raise ValueError(f"{name}: era {era} not in the model's eras {entry.get('eras')}")
-    # 2026-12-02: the jet order the model was trained with (registry jet_order: pt | ptsort | tag) is part of the model: the scorer
+    # 2026-12-02: the jet order the model was trained with (registry jet_order: pt | ptsort) is part of the model: the scorer
     # (mva_inference.prepare_features) reads HCZZ_JET_ORDER, so set it from the registry when unset and refuse a different value
     # (kf_dd_jkin_h128l3_trpt needs ptsort; the stored order is not exactly pT-ordered for 5-7% of >= 2-jet events)
     want = entry.get("jet_order")

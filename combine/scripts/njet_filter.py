@@ -1,6 +1,6 @@
-"""Jet-multiplicity signal regions applied post hoc (2026-11-25 study, HCZZ_NJET = ge1 | 1 | ge2; user: separate 1-jet / >= 2-jet SRs as the H+c -> WW N_c-j = 1 / > 1 SRs).
+"""HCZZ_NJET=ge1: >= 1 selected jet (pT > 20, |eta| < 2.5, tightLepVeto, dR(l) > 0.4) on every table the builder reads, Z+X included (the CR has no jet requirement; the SR production already has >= 1 jet).
 
-install() wraps eos_io.read_parquet: every table read from an era directory (MC nominal and shift dirs, signal, H+b, Z+X) keeps only the events whose jet_multiplicity (selected jets: pT > 20, |eta| < 2.5, tightLepVeto, dR(l) > 0.4) satisfies HCZZ_NJET. ge1 = the inclusive reference with the same >= 1-jet requirement on Z+X (the nominal card Z+X has no jet requirement; the SR MC already has >= 1 Loose c-jet). Normalisations (sumw tables) are pre-selection, so the cut acts as an efficiency. Same mechanism as nonl0_filter.py.
+install() wraps eos_io.read_parquet: every table read from an era directory (MC nominal and shift dirs, signal, H+b, Z+X) keeps only the events with jet_multiplicity >= 1. Normalisations (sumw tables) are pre-selection, so the cut acts as an efficiency.
 """
 import os
 import numpy as np
@@ -8,8 +8,7 @@ import pyarrow as pa
 
 ERAS = ("2022preEE", "2022postEE", "2023preBPix", "2023postBPix", "2024", "2025", "2026")
 MODE = os.environ.get("HCZZ_NJET", "")
-SKIP_ZX = os.environ.get("HCZZ_NJET_SKIP_ZX") == "1"   # 2026-12-01: Z+X (zx_mva_* dirs) not cut, for the inclusive-Z+X comparison
-CUT = {"ge1": lambda n: n >= 1, "1": lambda n: n == 1, "ge2": lambda n: n >= 2}
+CUT = {"ge1": lambda n: n >= 1}
 STATS = {"files": 0, "events": 0, "kept": 0, "sumw": 0.0, "sumw_kept": 0.0}
 
 
@@ -29,8 +28,6 @@ def install(E):
     def read_parquet(path, columns=None):
         p = str(path)
         if next((e for e in ERAS if f"/{e}/" in p), None) is None:
-            return orig(path, columns)
-        if SKIP_ZX and "/zx_mva_" in p:   # 2026-12-01 (user side test): HCZZ_NJET_SKIP_ZX=1 = Z+X without the jet requirement, MC/signal/H+b keep HCZZ_NJET
             return orig(path, columns)
         avail = set(E.parquet_columns(path))
         need = ["jet_multiplicity"] if "jet_multiplicity" in avail else (["jet_pt"] if "jet_pt" in avail else None)

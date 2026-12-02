@@ -143,30 +143,6 @@ def _reconstruct_jet_array_columns(df):
     return out
 
 
-def _tagrank_cjets(out, era):
-    """2026-11-25 (tagrank productions, HCZZ_ZX_TAGRANK=1): the SR c-jet candidate is the highest-b+c jet among ALL selected jets (no c-tag WP, select_jets_tag_ordered), while the CR cjets_* are the old BTV-Loose c-jets; rebuild them from the 3 pT-ordered jet slots: b+c = CvL / (CvL + CvB (1 - CvL)) (ctag2d.jet_bplusc; PNet 2022/23, UParT 2024+), undefined / empty slots last (stable), cjets_* = jet_* in that order, cjets_h_dphi_inclusive = |wrapped dphi(c-jet, 4l)| as select_candidate_cjet_dphi, jet_tagorder_idx for HCZZ_JET_ORDER=tag (reorder_jets_by_tag); only 3 slots, so a 4th+ jet with a higher b+c than jets 1-3 is missed (rare)."""
-    from analysis.postprocess.mva_inference import UPART_ERAS
-    tg = 'UParTAK4' if era in UPART_ERAS else 'PNet'
-    nj = np.minimum(np.asarray(out['jet_multiplicity'], dtype=np.int64), N_JET_SLOTS)
-    cvl = np.stack(out[f'jet_btag{tg}CvL'].to_numpy()).astype(np.float64)
-    cvb = np.stack(out[f'jet_btag{tg}CvB'].to_numpy()).astype(np.float64)
-    den = cvl + cvb * (1.0 - cvl)
-    with np.errstate(invalid='ignore', divide='ignore'):
-        x = np.where((den != 0) & (cvl >= 0) & (cvb >= 0), cvl / den, np.nan)
-    x = np.where(np.isnan(x), -1.0, x)
-    x = np.where(np.arange(N_JET_SLOTS)[None, :] < nj[:, None], x, -2.0)   # empty slots after every real jet
-    order = np.argsort(-x, axis=1, kind='stable')
-    idx = out['jet_pt'].index
-    for name in ('pt', 'eta', 'phi', 'btagPNetB', 'btagPNetCvL', 'btagPNetCvB'):
-        if f'jet_{name}' in out:
-            a = np.take_along_axis(np.stack(out[f'jet_{name}'].to_numpy()).astype(np.float64), order, axis=1)
-            out[f'cjets_{name}'] = pd.Series(list(a), index=idx)
-    dphi = np.stack(out['cjets_phi'].to_numpy())[:, 0] - np.asarray(out['phi_4l'], dtype=np.float64)
-    out['cjets_h_dphi_inclusive'] = pd.Series(np.abs((dphi + np.pi) % (2 * np.pi) - np.pi), index=idx)
-    out['jet_tagorder_idx'] = pd.Series(list(order), index=idx)
-    out['n_cjet'] = pd.Series(np.asarray(out['jet_multiplicity']), index=idx)   # tagrank: cjets = all jets
-
-
 def prepare_df_for_inference(df, col_map, era=None):
     """Rename CR columns to MVA-expected names and pass through common columns."""
     out = {}
@@ -188,8 +164,6 @@ def prepare_df_for_inference(df, col_map, era=None):
     if 'cjets_h_dphi_inclusive' in out and os.environ.get('HCZZ_ZX_DPHI_WRAP', '1') != '0':
         x = np.abs(np.asarray(out['cjets_h_dphi_inclusive'], dtype=np.float64)) % (2 * np.pi)
         out['cjets_h_dphi_inclusive'] = pd.Series(np.minimum(x, 2 * np.pi - x), index=out['cjets_h_dphi_inclusive'].index)
-    if os.environ.get('HCZZ_ZX_TAGRANK') == '1':
-        _tagrank_cjets(out, era)
     return pd.DataFrame(out)
 
 

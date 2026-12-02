@@ -1,11 +1,7 @@
 #!/bin/bash
-# Training of the nominal model kf_dd_jkin_h128l3_trpt (2026-11-27, k-fold model k, GPU): dd_jkin recipe, datasets hcZZ_kf<k>_trjkin from kfold_jkin_rows.sh; register with register_tagrank.py jkin. usage: train_kfold_jkin.sh <k> jkin
-# 2026-11-25 (user: pT-ordered vs b+c-ordered first 3 jets): = hczz_chain/training/train_kfold_h128l3_3fs24.sh on hcZZ_kf<k>_tr<order> (Analysis/tagrank_2026_11_25), version kf<k>_h128l3_tr<order>, held-out eval in Analysis/tagrank_2026_11_25/train_eval_<order>/kf<k>. usage: train.sh <k> <pt|tag>
-# 2026-11-16 (user: retrain with the 2024 stitched signal, same as 2022+2023): = train_kfold_h128l3.sh on hcZZ_kf<k>_3fs24 (Analysis/kfold_2026_11_16_3fs24), version kf<k>_h128l3_3fs24
-# 2026-11-14 (user): recipe switched to n2_noid_dd_cjdphi (62 inputs, dd_both without kin_dphi_j_4l); bak .bak_20261114_before_cjdphi
-# 2026-11-14 (user): k-fold model k of the dd_both recipe = trained on folds != k (hcZZ_kf<k>, Other Higgs WH 25%), common DisCo lambda 1.42 in 105-160
-# (= dd_both: HCZZ_DISCO_LAMBDA 1.42, disco, window 105,160), same hyperparameters as condor_hczz_2026_11_06_sculpt/train_var.sh; then inference on
-# the held-out fold hcZZ_kf<k>_test + AUCs (Analysis/kfold_2026_11_13/train_eval/kf<k>/auc.txt). usage: train_kfold.sh <k>
+# Training of k-fold model k of the nominal recipe (GPU, b-hive branch HcZZ-mva-2026-10): dd_jkin config, MLP 128 x 3, DisCo 1.42 on qqZZ+ggZZ in 105-160 GeV,
+# 40 epochs, lr 5e-4, on the datasets hcZZ_kf<k>_tr<name> of kfold_jkin_rows.sh; model k is trained without fold k, then evaluated on it (auc.txt).
+# usage: train_kfold_jkin.sh <k> <name> (nominal: name = jkin, k = 0..4); then register_model.py <name>
 K=$1; ORD=$2; export HCZZ_MLP_HIDDEN=128 HCZZ_MLP_LAYERS=3 HCZZ_DISCO_LAMBDA=1.42 HCZZ_DECORR_TYPE=disco HCZZ_DECORR_WINDOW=105,160
 hostname; date; nvidia-smi -L; env | grep HCZZ_
 CFG=hc_zzto4l_mw_training_4class_fsextv2_comb2224_noid_nomult_dd_jkin_kfold; DS=hcZZ_kf${K}_tr${ORD}; TR=kf${K}_h128l3_tr${ORD}
@@ -18,7 +14,7 @@ law run TrainingTask --config $CFG --dataset-version $DS --model-name MLP_HcZZ_M
 echo "training done $(date)"
 N=output/TrainingTask/$CFG/$DS/$TR/MLP_HcZZ_MW_Deep_4class/epochs_40/nominal; M=$N/best_model.pt; [ -s $M ] || { echo "NO best_model.pt"; exit 2; }
 O=${HCZZ_KF_OUT:-/eos/user/s/snandaku/Analysis/tagrank_2026_11_25}/train_eval_${ORD}/kf$K; mkdir -p $O
-python3 ${HCZZ_REPO:-/eos/user/s/snandaku/Higgscharm2026/HcZZ_eossync}/hczz_chain/training/infer_heldout.py $CFG $M output/DatasetConstructorTask/$CFG/${DS}_test $O cuda 2>&1 | grep -vE "Inference\.\.\.|^\s*$" | tail -1
+python3 ${HCZZ_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}/hczz_chain/training/infer_heldout.py $CFG $M output/DatasetConstructorTask/$CFG/${DS}_test $O cuda 2>&1 | grep -vE "Inference\.\.\.|^\s*$" | tail -1
 python3 - $O <<'PY' | tee $O/auc.txt
 import sys, numpy as np
 o = sys.argv[1]; p = np.load(f"{o}/prediction.npy"); t = np.load(f"{o}/truth.npy"); t = t.argmax(1) if t.ndim > 1 else t.astype(int)
