@@ -253,6 +253,8 @@ if PDF_NORM:
     print(f"PDF+alphas: lhe_pdf / lhe_alphaS normalised + lnN for {sorted(HIGGS_PDF)}")
 # 2026-12-02 (user): gg->ZZ keeps its pdf_gg 3.2% and QCDscale_gg 3.9% lnN (as HIG-24-013); the k-factor table variations duplicated those rates.
 # HCZZ_GGZZ_KFAC_NORM=pdf: kfactor_ggZZ_PDFScale and kfactor_ggZZ_As shape-only; =all: also kfactor_ggZZ_QCDScale.
+# 2026-12-03 (user): HCZZ_HIGGS_HF=ggh_lnN -> Higgs+HF modelling as the Run-2 H+c analyses (HIG-23-010 additional_c_ggH, HIG-24-009 flavor_composition_ggH): one 50% lnN on the inclusive ggH yield (ggH+bb theory), no VBF
+GGH_HF_LNN = {"ggH": ("higgs_HF_ggH", "0.5/1.5")} if os.environ.get("HCZZ_HIGGS_HF") == "ggh_lnN" else {}
 GGZZ_KFAC_NORM = os.environ.get("HCZZ_GGZZ_KFAC_NORM", "")
 if GGZZ_KFAC_NORM not in ("", "pdf", "all"):
     raise SystemExit(f"HCZZ_GGZZ_KFAC_NORM={GGZZ_KFAC_NORM}: use pdf or all")
@@ -983,9 +985,9 @@ def write_datacard_fs(histograms, root_filename, output_dir, include_zx=True, au
                 out.append(f"{'QCDscale_ccH':<25}{'lnN':<8}" + "".join(f"{v:<12}" for v in cc).rstrip())
             continue
         out.append(l)
-        if tok and tok[0] == "QCDscale_qqZZ" and (CFG.higgs_scale_norm or PDF_NORM):
+        if tok and tok[0] == "QCDscale_qqZZ" and (CFG.higgs_scale_norm or PDF_NORM or GGH_HF_LNN):
             rows = {}
-            for p_, (name, val) in (list(HIGGS_QCDSCALE.items()) if CFG.higgs_scale_norm else []) + (list(HIGGS_PDF.items()) if PDF_NORM else []):
+            for p_, (name, val) in (list(HIGGS_QCDSCALE.items()) if CFG.higgs_scale_norm else []) + (list(HIGGS_PDF.items()) if PDF_NORM else []) + list(GGH_HF_LNN.items()):
                 if p_ in procs:
                     rows.setdefault(name, ["-"] * len(procs))[procs.index(p_)] = val
             for name, vals in rows.items():
@@ -993,6 +995,8 @@ def write_datacard_fs(histograms, root_filename, output_dir, include_zx=True, au
     open(path, "w").write("\n".join(out))
     if CFG.higgs_scale_norm:
         print(f"  datacard: Higgs QCDscale lnN rows added ({sorted(set(n for n, _ in HIGGS_QCDSCALE.values()))})")
+    if GGH_HF_LNN:
+        print("  datacard: higgs_HF_ggH 0.5/1.5 lnN on ggH added (no Higgs+HF shape)")
     if PDF_NORM:
         print(f"  datacard: PDF+alphas lnN rows added ({sorted(set(n for n, _ in HIGGS_PDF.values()))})")
     print(f"  datacard: QCDscale_gg removed from Signal"

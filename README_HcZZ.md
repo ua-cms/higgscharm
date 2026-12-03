@@ -38,8 +38,6 @@ for e in 2022preEE 2022postEE 2023preBPix 2023postBPix 2024; do hczz_chain/run.s
 HCZZ_IMPACTS=1 hczz_chain/make_dag.sh all && cd ~/condor_hczz_chain/$(basename $HCZZ_RUN) && condor_submit_dag chain.dag
 ```
 
-## Not yet in the result (2026-12-02)
-- `HCZZ_HIGGS_HF=1` (Higgs+HF for c **and** b GEN jets, needs the ggH/VBF production with the `higgs_HF` weight), `HCZZ_PDF_NORM=1`
-  (YR4 PDF+αs lnN with shape-only `lhe_pdf`/`lhe_alphaS`), `HCZZ_ALPHAS_SCALE=0.75`, `HCZZ_GGZZ_KFAC_NORM=pdf`: implemented, listed in `config.sh`.
+## Not yet in the result
 - Signal-region data with the final workflow (needed before unblinding); per-channel Z+X uncertainty; private H+c PDF weights are
   unusable (flat `pdf_cH` 6.5% instead).

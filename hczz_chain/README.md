@@ -79,8 +79,9 @@ card dir has the datacard, histograms, `limit.log`, the bin layout and the optim
   `HCZZ_SIGNAL_2024=stitched`.
 - Builder switches of the result (exported): `HCZZ_ELE_SHIFTS`, `HCZZ_JES_REGROUPED`, `HCZZ_ZZ_KFACTOR_WEIGHTS` (must match the production),
   `HCZZ_NJET=ge1` (≥ 1 jet on Z+X too), `HCZZ_DROP_BBH`, `HCZZ_PDF_EIG` (Hessian PDF per bin), `HCZZ_CTAG2D_SF=202610` +
-  `HCZZ_CTAG_RENORM` / `_DROP_L0` / `_L0_PROP`, `HCZZ_LUMI_RUN3`, `HCZZ_QQZZ_SCALE_ASYM`.
-- Not yet in the result: `HCZZ_HIGGS_HF`, `HCZZ_PDF_NORM`, `HCZZ_ALPHAS_SCALE`, `HCZZ_GGZZ_KFAC_NORM` (commented in `config.sh`).
+  `HCZZ_CTAG_RENORM` / `_DROP_L0` / `_L0_PROP`, `HCZZ_LUMI_RUN3`, `HCZZ_QQZZ_SCALE_ASYM`, `HCZZ_HIGGS_HF=ggh_lnN` (one 50% lnN `higgs_HF_ggH` on
+  ggH, as HIG-23-010 / HIG-24-009; `=1` = per-event c|b shape on ggH/VBF, needs the `higgs_HF` weight), `HCZZ_PDF_NORM=1` (YR4 PDF+αs lnN,
+  shape-only `lhe_pdf`/`lhe_alphaS`), `HCZZ_ALPHAS_SCALE=0.75`, `HCZZ_GGZZ_KFAC_NORM=pdf`.
 
 ## MVA model and out-of-fold scoring
 `$HCZZ_MODEL` is a name in `models/registry.yaml` (md5-checked at every use; the registry also sets `HCZZ_JET_ORDER=ptsort`). The 5 models

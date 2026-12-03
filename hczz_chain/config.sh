@@ -16,7 +16,7 @@ export HCZZ_CONDOR_DIRS=${HCZZ_CONDOR_DIRS:-$HCZZ_REPO/condor:$HOME/condor_$(bas
 export X509_USER_PROXY=${X509_USER_PROXY:-$HOME/private/x509up_u178308}
 
 # --- run directory (Σw table, Z+X estimate, scored Z+X, cards, limits) ---
-HCZZ_RUN=${HCZZ_RUN:-/eos/user/s/snandaku/Analysis/hczz_chain_run}   # the final result is in Analysis/hczz_chain_run_final_jkin (do not reuse it)
+HCZZ_RUN=${HCZZ_RUN:-/eos/user/s/snandaku/Analysis/hczz_chain_run}   # the final result is in Analysis/hczz_chain_run_final_hfpdf (do not reuse it)
 
 # --- MVA (models/registry.yaml) and discriminant ---
 HCZZ_MODEL=${HCZZ_MODEL:-kf_dd_jkin_h128l3_trpt}                                           # registry name; k-fold entries score every event out-of-fold; the registry sets HCZZ_JET_ORDER
@@ -41,9 +41,9 @@ export HCZZ_ELE_SHIFTS=${HCZZ_ELE_SHIFTS:-1} HCZZ_JES_REGROUPED=${HCZZ_JES_REGRO
 # per era/sample renormalisation and the L0 rules, LUM POG Run-3 correlations, asymmetric qqZZ scale
 export HCZZ_NJET=${HCZZ_NJET:-ge1} HCZZ_DROP_BBH=${HCZZ_DROP_BBH:-1} HCZZ_PDF_EIG=${HCZZ_PDF_EIG:-1} HCZZ_CTAG2D_SF=${HCZZ_CTAG2D_SF:-202610}
 export HCZZ_CTAG_RENORM=${HCZZ_CTAG_RENORM:-1} HCZZ_CTAG_DROP_L0=${HCZZ_CTAG_DROP_L0:-1} HCZZ_CTAG_L0_PROP=${HCZZ_CTAG_L0_PROP:-1} HCZZ_LUMI_RUN3=${HCZZ_LUMI_RUN3:-1} HCZZ_QQZZ_SCALE_ASYM=${HCZZ_QQZZ_SCALE_ASYM:-1}
-# after the final result, not yet in it (2026-12-02, need the ggH/VBF production with the higgs_HF weight): Higgs+HF for c and b, YR4 PDF+alphas normalisation
-# lnN with shape-only lhe_pdf/alphaS, alphas +-0.0015, gg->ZZ k-factor PDF/alphas shape-only
-#   export HCZZ_HIGGS_HF=1 HCZZ_PDF_NORM=1 HCZZ_ALPHAS_SCALE=0.75 HCZZ_GGZZ_KFAC_NORM=pdf
+# final rebuild (2026-12-03): Higgs+HF as the Run-2 H+c analyses = one 50% lnN higgs_HF_ggH on the inclusive ggH yield (ggh_lnN; =1 gives the per-event c|b shape on ggH/VBF instead, needs the higgs_HF weight in the production),
+# YR4 PDF+alphas normalisation lnN with shape-only lhe_pdf/lhe_alphaS, alphas +-0.0015 (x0.75), gg->ZZ k-factor PDF/alphas shapes normalised (QCD-scale shape kept = HIG-24-013 kfactor_ggzz)
+export HCZZ_HIGGS_HF=${HCZZ_HIGGS_HF:-ggh_lnN} HCZZ_PDF_NORM=${HCZZ_PDF_NORM:-1} HCZZ_ALPHAS_SCALE=${HCZZ_ALPHAS_SCALE:-0.75} HCZZ_GGZZ_KFAC_NORM=${HCZZ_GGZZ_KFAC_NORM:-pdf}
 
 # --- environments ---
 HCZZ_LCG_PROD=${HCZZ_LCG_PROD:-/cvmfs/sft.cern.ch/lcg/views/LCG_110/x86_64-el9-gcc13-opt/setup.sh}   # coffea-2026 production (setup.sh)

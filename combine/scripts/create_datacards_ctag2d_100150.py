@@ -217,7 +217,8 @@ MVA_BINS = np.linspace(0, 1, 21)  # 20 bins
 # ---------------------------------------------------------------------------
 # 2026-12-02 (user): HCZZ_HIGGS_HF=1 -> Higgs+HF uncertainty higgs_HF (ggH/VBF events with a c OR b GEN jet, lepton-cleaned, as HiggsDNA;
 # analysis/corrections/higgs_hf.py add_higgs_hf_combined_weight) instead of higgs_plus_c (c GEN jet only, no cleaning; productions before 12-02)
-HF_NAME = "higgs_HF" if os.environ.get("HCZZ_HIGGS_HF") == "1" else "higgs_plus_c"
+# 2026-12-03 (user, as H+c gamma gamma / WW Run 2: one 50% on the inclusive ggH yield, not on VBF): HCZZ_HIGGS_HF=ggh_lnN -> no per-event shape, lnN higgs_HF_ggH 0.5/1.5 on ggH (create_datacards_ctag2d_100150_stitched.py)
+HF_NAME = "higgs_HF" if os.environ.get("HCZZ_HIGGS_HF") in ("1", "ggh_lnN") else "higgs_plus_c"
 SYSTEMATICS = {
     "lhe_pdf":        {"col": "weight_lhe_pdf",       "era_dep": False},
     "lhe_alphaS":     {"col": "weight_lhe_alphaS",    "era_dep": False},
@@ -262,6 +263,8 @@ SYSTEMATICS = {
     # wired into this SYSTEMATICS dict, which is the actual gap fixed here.
     HF_NAME:                  {"col": f"weight_{HF_NAME}",             "era_dep": False},
 }
+if os.environ.get("HCZZ_HIGGS_HF") == "ggh_lnN":
+    del SYSTEMATICS[HF_NAME]
 
 # Per-process usable systematics, based on empirical sanity checks (2026-08-03/04):
 # 2026-11-04 CORRECTION: the '/99' below was WRONG for every sample -- all LHEPdfWeight sets are MC-Hessian
