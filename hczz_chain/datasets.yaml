@@ -1,11 +1,11 @@
 _comment: 'MC datasets of the final HcZZ production (2026-11-09 submission record, full_chain_2026_11_09/submitted.txt); data = every data key of the era fileset (stage produce adds them). Workflows: sr
   = signal region bkg + data (+ 2024+ signal), sig = 2022/23 stitched signal (4FS + 3FS), cr = Z+X control regions. 2026-11-16: + 2024 3FS H+c (Stitch3FS_cH_2024, Stitch3FS_cH_ext1_2024) in the SR workflow,
   for the 2024 stitching.'
-workflows:
-  sr: hplusc_mva_4class_ctag2d_final_bkg
-  sig: hplusc_mva_4class_ctag2d_final_fschad
+workflows:  # documentation only (run.sh reads the mc lists); sr/sig/hb are one workflow since 2026-12-02 (the result was produced as hplusc_mva_4class_ctag2d_tagrank_{bkg,fschad,hb})
+  sr: hplusc_mva_4class_ctag2d_jkin
+  sig: hplusc_mva_4class_ctag2d_jkin
   cr: hplusc_mva_4class_CR_merged_final
-  hb: hplusc_mva_4class_ctag2d_final_hb
+  hb: hplusc_mva_4class_ctag2d_jkin
 mc:
   cr:
     2022postEE:
