@@ -5,6 +5,7 @@ import json
 import subprocess
 import numpy as np
 from pathlib import Path
+from functools import lru_cache
 from collections import defaultdict
 from analysis.workflows.config import WorkflowConfigBuilder
 
@@ -211,3 +212,37 @@ def get_process_sample_map(datasets: list[str], year: str) -> dict[str, list[str
         config = dataset_configs[sample]
         process_sample_map[config["process"]].append(sample)
     return dict(process_sample_map)
+
+
+@lru_cache(maxsize=None)
+def get_mva_truth_label(year: str, dataset: str) -> str:
+    """
+    Assign a mutually exclusive MVA truth label based on the
+    dataset keys defined in the campaign configuration.
+
+    Datasets not associated with any MVA class, including data,
+    are assigned the 'Unknown' label.
+    """
+    MVA_CLASS_MAP = {
+        "qqtozz": "qqZZ",
+        "ggtozz": "ggZZ",
+        "hplusc": "Signal",
+        "higgs": "Other_Higgs",
+        "hplusb": "Other_Higgs",
+    }
+    dataset_config = get_dataset_config(year)
+    keys = dataset_config[dataset.rsplit("_", 1)[0]]["key"]
+
+    # Normalize single-key and multi-key datasets
+    if isinstance(keys, str):
+        keys = [keys]
+
+    # Identify the MVA classes associated with the dataset
+    labels = {MVA_CLASS_MAP[key] for key in keys if key in MVA_CLASS_MAP}
+    # Ensure that the dataset belongs to at most one MVA class
+    if len(labels) > 1:
+        raise ValueError(
+            f"Dataset '{dataset}' ({year}) is associated with "
+            f"multiple MVA classes: {labels}"
+        )
+    return next(iter(labels), "Unknown")
