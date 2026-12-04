@@ -218,7 +218,9 @@ MVA_BINS = np.linspace(0, 1, 21)  # 20 bins
 # 2026-12-02 (user): HCZZ_HIGGS_HF=1 -> Higgs+HF uncertainty higgs_HF (ggH/VBF events with a c OR b GEN jet, lepton-cleaned, as HiggsDNA;
 # analysis/corrections/higgs_hf.py add_higgs_hf_combined_weight) instead of higgs_plus_c (c GEN jet only, no cleaning; productions before 12-02)
 # 2026-12-03 (user, as H+c gamma gamma / WW Run 2: one 50% on the inclusive ggH yield, not on VBF): HCZZ_HIGGS_HF=ggh_lnN -> no per-event shape, lnN higgs_HF_ggH 0.5/1.5 on ggH (create_datacards_ctag2d_100150_stitched.py)
-HF_NAME = "higgs_HF" if os.environ.get("HCZZ_HIGGS_HF") in ("1", "ggh_lnN") else "higgs_plus_c"
+# 2026-12-04 (user, after reading the source of the 50%, Manzoni et al. arXiv:2307.09992: NLO scale unc of gg->H+bb̄, applied there only to the true-b part of ggH): HCZZ_HIGGS_HF=ggh -> per-event higgs_HF shape (c OR b GEN jet) on ggH only, not on VBF
+HF_NAME = "higgs_HF" if os.environ.get("HCZZ_HIGGS_HF") in ("1", "ggh_lnN", "ggh") else "higgs_plus_c"
+HF_PROCS = ("ggH",) if os.environ.get("HCZZ_HIGGS_HF") == "ggh" else ("ggH", "VBF")
 SYSTEMATICS = {
     "lhe_pdf":        {"col": "weight_lhe_pdf",       "era_dep": False},
     "lhe_alphaS":     {"col": "weight_lhe_alphaS",    "era_dep": False},
@@ -1180,7 +1182,7 @@ def split_other_higgs(per_process_scale=False):
         PROCESS_MAPPING[k] = v
     base = USABLE_SYST.pop("Other_Higgs")
     for p in new:
-        USABLE_SYST[p] = set(base) - ({HF_NAME} if p not in ("ggH", "VBF") else set())
+        USABLE_SYST[p] = set(base) - ({HF_NAME} if p not in HF_PROCS else set())
     CLASS_NAMES[:] = [c for c in CLASS_NAMES if c != "Other_Higgs"] + new
     CARD_MC_PROCS[:] = [c for c in CARD_MC_PROCS if c != "Other_Higgs"] + new
     HIGGS_BKG_PROCS[:] = new

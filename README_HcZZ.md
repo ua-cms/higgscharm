@@ -15,8 +15,8 @@ the jets enter through their 2D c-tag category (PNet 2022/23, UParTAK4 2024+). A
 binned in (D_κ, m4ℓ) with 40 optimised bins. Signal: flavour-scheme stitching (LHCHWG-2026-007) of 4FS (0 GEN c-jets) and 3FS (≥ 1),
 σ = 73.30 fb; H+b stitched the same way (5FS + 4FS, 574.8 fb). Z+X from the opposite-sign fake-rate method (fake rates of P. Katris),
 ZZ from theory (no sideband). Systematics: JES (11 regrouped sources) / JER per era, lepton scale/resolution and SFs, 2D c-tag SFs,
-pileup, luminosity (LUM POG Run-3 correlations), μR/μF per process, Hessian PDF, αs, ZZ k-factors, Higgs+HF (±50% on ggH/VBF with a
-GEN c jet), FS envelope of the signal, Z+X 30%.
+pileup, luminosity (LUM POG Run-3 correlations), μR/μF per process, Hessian PDF, αs, ZZ k-factors, Higgs+HF (±50% on ggH events with a
+GEN c or b jet), FS envelope of the signal, Z+X 30%.
 
 ## Where things are
 | what | where |
