@@ -6,7 +6,10 @@ are upstream and unchanged in meaning.
 
 ## Result (2026-12-01)
 Expected 95% CL upper limit on r = σ/σ_SM (blind, Asimov): **r < 411.5 (2022+2023), 327.5 (2024), 253.5 (2022–2024)**
-(68% band 170.8–389.9 combined).
+(68% band 170.8–389.9 combined). Cards: `/eos/user/s/snandaku/Analysis/hczz_chain_run_final_jkin`. These cards have the earlier
+Higgs+HF (±50% on ggH/VBF events with a GEN c jet) and the per-event PDF/αs; the `config.sh` defaults are the 2026-12-04 settings
+(Higgs+HF on ggH events with a c or b GEN jet, YR4 PDF+αs normalisation, αs × 0.75, gg→ZZ k-factor PDF shapes normalised), whose
+cards are being rebuilt (2022+2023 with these settings and the inclusive-ggH lnN variant: 518, i.e. 408 without that lnN).
 
 ## Analysis in one paragraph
 Four leptons (HZZ selection, FSR, ZZ candidate, 105 < m4ℓ < 160 GeV) and **≥ 1 jet** (pT > 20 GeV, |η| < 2.5); no c-tag working point,
@@ -27,6 +30,7 @@ GEN c or b jet), FS envelope of the signal, Z+X 30%.
 | model | `models/registry.yaml`, `models/kf_dd_jkin_h128l3_trpt/` (5 fold models + config), [`models/README.md`](models/README.md) |
 | Z+X | `scripts/merge_cr_parquets.py`, `estimate_zx_background.py`, `run_zx_inference.py` ([`scripts/README.md`](scripts/README.md)) |
 | cards | `combine/scripts/` (builder) and `hczz_chain/tools/` (event dump, 2D bin optimiser, unrolled cards, 2024 decorrelation, impacts) |
+| plots and yield tables | `analysis/postprocess/bookkeeping.py` (optional, not in the DAG): cutflows, yields, m4ℓ / D_κ plots; `--stitched-signal` for the card's 4FS+3FS signal ([`hczz_chain/README.md`](hczz_chain/README.md#plots-and-yield-tables-optional)) |
 | the whole chain | [`hczz_chain/README.md`](hczz_chain/README.md): `config.sh` (every location and setting), `run.sh <stage>`, `make_dag.sh` |
 | MVA training | rows + jobs in `hczz_chain/training/`; network code in b-hive, `gitlab.cern.ch/snandaku/b-hive`, branch `HcZZ-mva-2026-10` |
 
@@ -40,5 +44,6 @@ HCZZ_IMPACTS=1 hczz_chain/make_dag.sh all && cd ~/condor_hczz_chain/$(basename $
 
 ## Not yet in the result
 - MET filters (in the workflows since 2026-12-04, as upstream/JME; not in the productions of the result: ~0.1-0.3% of data, ~0 MC; enter with the next data/CR production).
+- Plots: the H+c signal is stitched as in the cards (`--stitched-signal`), H+b not yet (the cards stitch it with `combine/scripts/hb_stitch.py`).
 - Signal-region data with the final workflow (needed before unblinding); per-channel Z+X uncertainty; private H+c PDF weights are
   unusable (flat `pdf_cH` 6.5% instead).

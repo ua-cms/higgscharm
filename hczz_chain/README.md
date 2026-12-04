@@ -71,6 +71,20 @@ hczz_chain/run.sh impacts 2223|2024|comb
 Limits: `combine -M AsymptoticLimits -m 120 --run blind --rAbsAcc 1e-5 --rRelAcc 1e-5`. Results: `limits.txt` in each card/combo dir; a
 card dir has the datacard, histograms, `limit.log`, the bin layout and the optimiser log.
 
+## Plots and yield tables (optional)
+Not part of the DAG. Cutflows, yields (csv/tex) and m4ℓ / D_κ plots (blind 115–135 GeV unless `--unblind`):
+```bash
+source $HCZZ_LCG_POST
+python3 analysis/postprocess/bookkeeping.py \
+  --source $HCZZ_OUTPUTS/$HCZZ_WF_SR $HCZZ_OUTPUTS/${HCZZ_WF_SR}_scored_$HCZZ_MODEL all \
+  --eras 2022preEE 2022postEE 2023preBPix 2023postBPix --sumw-table $HCZZ_RUN/sumw/sumw_table.json \
+  --stitched-signal $HCZZ_RUN/cards/<model>_<kappa>/2223_hbst/card_b0p1r0p5cat40/stitch_summary.json \
+  --stages bookkeep,plot --output-dir <out>
+```
+`--stitched-signal` takes the signal of that card (4FS with 0 GEN c-jets + 3FS with ≥ 1, `n_genc10`, 73.30 fb; matches the card within
+0.2% for 2022/23); without it the signal is the plain 4FS sample at NLO (~1.33× the card). H+b is not stitched in the plots yet.
+The same stages exist as `run_mva_postprocess.py --stages bookkeep,plot`.
+
 ## Settings (`config.sh`)
 - Workflows `HCZZ_WF_SR = HCZZ_WF_SIG = HCZZ_WF_HB = hplusc_mva_4class_ctag2d_jkin` (signal and H+b are found by sample name in the one
   directory), `HCZZ_WF_CR = hplusc_mva_4class_CR_merged_final`. The EOS production of the final result has the same content split into
@@ -82,6 +96,10 @@ card dir has the datacard, histograms, `limit.log`, the bin layout and the optim
   `HCZZ_CTAG_RENORM` / `_DROP_L0` / `_L0_PROP`, `HCZZ_LUMI_RUN3`, `HCZZ_QQZZ_SCALE_ASYM`, `HCZZ_HIGGS_HF=ggh` (per-event ±50% `higgs_HF` shape on
   ggH events with a c or b GEN jet, needs the `higgs_HF` weight; `=1` also on VBF, `=ggh_lnN` one 50% lnN on all ggH as HIG-23-010 / HIG-24-009), `HCZZ_PDF_NORM=1` (YR4 PDF+αs lnN,
   shape-only `lhe_pdf`/`lhe_alphaS`), `HCZZ_ALPHAS_SCALE=0.75`, `HCZZ_GGZZ_KFAC_NORM=pdf`.
+- Other `HCZZ_*` variables read in the code (e.g. `HCZZ_NO_SHIFTS`, `HCZZ_HB_TRANSFER`, `HCZZ_RUN3_KFACTORS`, `HCZZ_DISCO_LAMBDA`) are
+  cross-check or study options, off unless set; the defaults above are the nominal.
+- Defaults point to the existing EOS production, fake rates, conda env and combine area of the analysis (readable for the group);
+  override any of them by exporting the variable before sourcing.
 
 ## MVA model and out-of-fold scoring
 `$HCZZ_MODEL` is a name in `models/registry.yaml` (md5-checked at every use; the registry also sets `HCZZ_JET_ORDER=ptsort`). The 5 models

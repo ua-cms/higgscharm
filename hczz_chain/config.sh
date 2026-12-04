@@ -13,10 +13,10 @@ HCZZ_WF_CR=${HCZZ_WF_CR:-hplusc_mva_4class_CR_merged_final}                     
 HCZZ_WF_HB=${HCZZ_WF_HB:-hplusc_mva_4class_ctag2d_jkin}
 HCZZ_NFILES=${HCZZ_NFILES:-15}; HCZZ_JOBFLAVOR=${HCZZ_JOBFLAVOR:-workday}
 export HCZZ_CONDOR_DIRS=${HCZZ_CONDOR_DIRS:-$HCZZ_REPO/condor:$HOME/condor_$(basename $HCZZ_REPO):/afs/cern.ch/user/s/snandaku/Higgscharmnew/higgscharm/condor}  # partitions.json of the jobs (Σw table, completeness check)
-export X509_USER_PROXY=${X509_USER_PROXY:-$HOME/private/x509up_u178308}
+export X509_USER_PROXY=${X509_USER_PROXY:-$HOME/private/x509up_u$(id -u)}
 
 # --- run directory (Σw table, Z+X estimate, scored Z+X, cards, limits) ---
-HCZZ_RUN=${HCZZ_RUN:-/eos/user/s/snandaku/Analysis/hczz_chain_run}   # the final result is in Analysis/hczz_chain_run_final_hfpdf (do not reuse it)
+HCZZ_RUN=${HCZZ_RUN:-/eos/user/${USER:0:1}/$USER/Analysis/hczz_chain_run}   # the 2026-12-01 result is in /eos/user/s/snandaku/Analysis/hczz_chain_run_final_jkin (do not reuse it)
 
 # --- MVA (models/registry.yaml) and discriminant ---
 HCZZ_MODEL=${HCZZ_MODEL:-kf_dd_jkin_h128l3_trpt}                                           # registry name; k-fold entries score every event out-of-fold; the registry sets HCZZ_JET_ORDER
