@@ -39,5 +39,6 @@ HCZZ_IMPACTS=1 hczz_chain/make_dag.sh all && cd ~/condor_hczz_chain/$(basename $
 ```
 
 ## Not yet in the result
+- MET filters (in the workflows since 2026-12-04, as upstream/JME; not in the productions of the result: ~0.1-0.3% of data, ~0 MC; enter with the next data/CR production).
 - Signal-region data with the final workflow (needed before unblinding); per-channel Z+X uncertainty; private H+c PDF weights are
   unusable (flat `pdf_cH` 6.5% instead).

@@ -217,6 +217,7 @@ event_selection:
   selections:
     trigger: get_zzto4l_trigger_mask(events, hlt_paths, dataset, year)
     lumimask: get_lumi_mask(events, year)
+    met_filters: get_metfilters_mask(events, year)
     atleast_one_goodvertex: events.PV.npvsGood > 0
     no_sr_candidate: ak.num(objects['zzcandidates']) == 0
     atleast_one_zll_os: ak.num(objects['zllcandidates_os']) >= 1
@@ -228,18 +229,21 @@ event_selection:
     CR_3P1F:
       - trigger
       - lumimask
+      - met_filters
       - atleast_one_goodvertex
       - no_sr_candidate
       - has_3p1f
     CR_2P2F:
       - trigger
       - lumimask
+      - met_filters
       - atleast_one_goodvertex
       - no_sr_candidate
       - has_2p2f
     CR_SS:
       - trigger
       - lumimask
+      - met_filters
       - atleast_one_goodvertex
       - no_sr_candidate
       - has_sscr

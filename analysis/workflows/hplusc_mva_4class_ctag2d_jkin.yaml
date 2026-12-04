@@ -1,6 +1,6 @@
 # HcZZ final production: result of 2026-12-01 (expected r < 411.5 / 327.5 / 253.5 for 2022+23 / 2024 / combined), MVA kf_dd_jkin_h128l3_trpt.
 # One workflow for every sample (backgrounds, H+c signal 4FS + 3FS, H+b 5FS + 4FS; 2022-2024), as 2024 already was; samples: hczz_chain/datasets.yaml. MVA training: the nominal base/ files of this production + hplusc_mva_4class_ctag2d_jkin_trainonly (extra gg->ZZ, training only, object_shifts false).
-# Selection: trigger, golden JSON, good vertex, ZZ->4l best candidate, >= 1 jet (pT > 20 GeV, |eta| < 2.5, tightLepVeto ID, dR(jet, lepton) > 0.4); no c-tag WP and no c-jet object; jets in pT order; per-jet 2D c-tag category jet_ctag2d_cat.
+# Selection: trigger, golden JSON, MET filters (JME list, analysis/data/met/metfilters.json; added 2026-12-04, not in the production of the 2026-12 result: ~0.1-0.3% of data, ~0 MC), good vertex, ZZ->4l best candidate, >= 1 jet (pT > 20 GeV, |eta| < 2.5, tightLepVeto ID, dR(jet, lepton) > 0.4); no c-tag WP and no c-jet object; jets in pT order; per-jet 2D c-tag category jet_ctag2d_cat.
 # Corrections: JEC/JER (jec_shifts, 11 regrouped JES sources) with jet veto maps and muon/electron scale+smearing, every JES/JER/lepton scale/resolution shift in its own output subdir <dataset>/base/<shift>/.
 # Event weights: generator, pileup, parton shower, LHE scale + PDF (+ lhepdf_eig001..100 eigenvector columns), NNLOPS, Higgs HF, HZZ lepton SFs (4 best-candidate leptons), Run-3 ZZ k-factors, 2D c-tag SF.
 # MVA: not run here; analysis/postprocess/run_mva_postprocess.py --model-name kf_dd_jkin_h128l3_trpt scores the parquets out-of-fold (decay angles and jet-4l kinematics computed there); classes qqZZ, ggZZ, Signal (H+c), Other_Higgs.
@@ -108,6 +108,7 @@ event_selection:
   selections:
     trigger: get_zzto4l_trigger_mask(events, hlt_paths, dataset, year)
     lumimask: get_lumi_mask(events, year)
+    met_filters: get_metfilters_mask(events, year)
     atleast_one_goodvertex: events.PV.npvsGood > 0
     atleast_one_zz: ak.num(objects['zzcandidates']) >= 1
     atleast_one_jet: ak.num(objects['jets']) >= 1
@@ -115,6 +116,7 @@ event_selection:
     base:
       - trigger
       - lumimask
+      - met_filters
       - atleast_one_goodvertex
       - atleast_one_zz
       - atleast_one_jet
