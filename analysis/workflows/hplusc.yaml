@@ -9,9 +9,9 @@ datasets:
     - higgs
     - qqtozz
     - ggtozz
+    - hplusb
   signal:
     - hplusc
-    - hplusb
 object_selection:
   muons:
     field: events.Muon
@@ -86,24 +86,6 @@ object_selection:
       - np.abs(events.Jet.eta) < 2.5
       - working_points.jet_id(events, year, 'tightlepveto')
       - delta_r_higher(events.Jet, objects['leptons'], 0.4)
-  cjets:
-    field: events.Jet
-    cuts:
-      - events.Jet.pt > 20
-      - np.abs(events.Jet.eta) < 2.5
-      - working_points.jet_id(events, year, 'tightlepveto')
-      - delta_r_higher(events.Jet, objects['leptons'], 0.4)
-      - working_points.jet_ctagging(events, 'loose', year)
-  zzcandidate_cjet_dphi_inclusive:
-    field: select_dphi_inclusive
-  zzcandidate_cjet_dphi_4e:
-    field: select_dphi_4e
-  zzcandidate_cjet_dphi_4mu:
-    field: select_dphi_4mu
-  zzcandidate_cjet_dphi_2mu2e:
-    field: select_dphi_2mu2e
-  zzcandidate_cjet_dphi_2e2mu:
-    field: select_dphi_2e2mu
 event_selection:
   hlt_paths:
     - SingleMu
@@ -115,25 +97,24 @@ event_selection:
   selections:
     trigger: get_zzto4l_trigger_mask(events, hlt_paths, dataset, year)
     lumimask: get_lumi_mask(events, year)
-    met_filters: get_metfilters_mask(events, year)
+    noise_filters: get_metfilters_mask(events, year)
     atleast_one_goodvertex: events.PV.npvsGood > 0
     atleast_one_zz: ak.num(objects['zzcandidates']) >= 1
-    atleast_one_cjet: ak.num(objects['cjets']) >= 1
+    atleast_one_jet: ak.num(objects['jets']) >= 1
   categories:
     base:
       - trigger
       - lumimask
-      - met_filters
+      - noise_filters
       - atleast_one_goodvertex
       - atleast_one_zz
-      - atleast_one_cjet
+      - atleast_one_jet
 corrections:
   object:
     - jet
     - jetveto
     - muon
     - electron
-    - met
   object_shifts: true
   event_weights:
     genWeight: true
@@ -187,56 +168,56 @@ histogram_config:
       start: 70
       stop: 400
       label: $m_{4\ell}$ [GeV]
-      expression: (objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).mass
+      expression: ak.firsts((objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).mass)
     zz_pt_inclusive:
       type: Regular
       bins: 40
       start: 0
       stop: 400
       label: $p_T(4\ell)$ [GeV]
-      expression: objects['best_zzcandidate'].p4.pt
+      expression: ak.firsts(objects['best_zzcandidate'].p4.pt)
     zz_eta_inclusive:
       type: Regular
       bins: 50
       start: -5
       stop: 5
       label: $\eta(4\ell)$
-      expression: (objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).eta
+      expression: ak.firsts((objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).eta)
     zz_phi_inclusive:
       type: Regular
       bins: 50
       start: -3.14159
       stop: 3.14159
       label: $\phi(4\ell)$
-      expression: (objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).phi
+      expression: ak.firsts((objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).phi)
     m4l:
       type: Regular
       bins: 66
       start: 70
       stop: 400
       label: $m_{4\ell}$ [GeV]
-      expression: (objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).mass
+      expression: ak.firsts((objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).mass)
     eta_4l:
       type: Regular
       bins: 50
       start: -5
       stop: 5
       label: $\eta(4\ell)$
-      expression: (objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).eta
+      expression: ak.firsts((objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).eta)
     pT_4l:
       type: Regular
       bins: 40
       start: 0
       stop: 400
       label: $p_T(4\ell)$ [GeV]
-      expression: (objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).pt
+      expression: ak.firsts((objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).pt)
     phi_4l:
       type: Regular
       bins: 50
       start: -3.14159
       stop: 3.14159
       label: $\phi(4\ell)$
-      expression: (objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).phi
+      expression: ak.firsts((objects['best_zzcandidate'].z1.p4 + objects['best_zzcandidate'].z2.p4).phi)
     zz_mass_4mu:
       type: Regular
       bins: 66
@@ -275,56 +256,56 @@ histogram_config:
       start: 0
       stop: 500
       label: $p_T(Z_1)$ [GeV]
-      expression: objects['best_zzcandidate'].z1.p4.pt
+      expression: ak.firsts(objects['best_zzcandidate'].z1.p4.pt)
     z1_eta:
       type: Regular
       bins: 50
       start: -5
       stop: 5
       label: $\eta(Z_1)$
-      expression: objects['best_zzcandidate'].z1.p4.eta
+      expression: ak.firsts(objects['best_zzcandidate'].z1.p4.eta)
     z1_phi:
       type: Regular
       bins: 50
       start: -3.14159
       stop: 3.14159
       label: $\phi(Z_1)$
-      expression: objects['best_zzcandidate'].z1.p4.phi
+      expression: ak.firsts(objects['best_zzcandidate'].z1.p4.phi)
     z1_mass:
       type: Regular
       bins: 54
       start: 12
       stop: 120
       label: $m(Z_1)$ [GeV]
-      expression: objects['best_zzcandidate'].z1.p4.mass
+      expression: ak.firsts(objects['best_zzcandidate'].z1.p4.mass)
     z2_pt:
       type: Regular
       bins: 50
       start: 0
       stop: 500
       label: $p_T(Z_2)$ [GeV]
-      expression: objects['best_zzcandidate'].z2.p4.pt
+      expression: ak.firsts(objects['best_zzcandidate'].z2.p4.pt)
     z2_eta:
       type: Regular
       bins: 50
       start: -5
       stop: 5
       label: $\eta(Z_2)$
-      expression: objects['best_zzcandidate'].z2.p4.eta
+      expression: ak.firsts(objects['best_zzcandidate'].z2.p4.eta)
     z2_phi:
       type: Regular
       bins: 50
       start: -3.14159
       stop: 3.14159
       label: $\phi(Z_2)$
-      expression: objects['best_zzcandidate'].z2.p4.phi
+      expression: ak.firsts(objects['best_zzcandidate'].z2.p4.phi)
     z2_mass:
       type: Regular
       bins: 54
       start: 12
       stop: 120
       label: $m(Z_2)$ [GeV]
-      expression: objects['best_zzcandidate'].z2.p4.mass
+      expression: ak.firsts(objects['best_zzcandidate'].z2.p4.mass)
 
     # =========================================================================
     # Combined Z arrays for MVA (2 Z bosons per event)
@@ -364,7 +345,7 @@ histogram_config:
       start: 0
       stop: 6
       label: $\Delta R(Z_1, Z_2)$
-      expression: objects['best_zzcandidate'].z1.p4.delta_r(objects['best_zzcandidate'].z2.p4)
+      expression: ak.firsts(objects['best_zzcandidate'].z1.p4.delta_r(objects['best_zzcandidate'].z2.p4))
 
     # =========================================================================
     # Jet observables (for MVA)
@@ -450,6 +431,13 @@ histogram_config:
         - 5
       label: Jets HadronFlavour
       expression: objects['jets'].hadronFlavour
+    # 2026-11-25: per-jet 2D c-tag category, index into ctag2d.CATS (0 = L0, 1-5 = C0-C4, 6-10 = B0-B4, -1 = undefined score), same function and
+    # era boundaries as the 2D SF (PNet 2022/23, UParTAK4 2024+), so selection, MVA inputs and SFs read one definition
+    jet_ctag2d_cat:
+      type: IntCategory
+      categories: [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      label: Jets 2D c-tag category
+      expression: ctag2d_jet_category(objects['jets'], year)
 
     # =========================================================================
     # Leading/subleading jet scores
@@ -507,100 +495,6 @@ histogram_config:
       expression: ak.pad_none(objects['jets'], target=2)[:, 1].hadronFlavour
 
     # =========================================================================
-    # c-jet observables
-    # =========================================================================
-    n_cjet:
-      type: Integer
-      start: 0
-      stop: 14
-      label: c-Jet Multiplicity
-      expression: ak.num(objects['cjets'])
-    cjets_multiplicity:
-      type: Integer
-      start: 0
-      stop: 14
-      label: c-Jet Multiplicity
-      expression: ak.num(objects['cjets'])
-    cjet_HT:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1000
-      label: $H_T$ (c-Jets) [GeV]
-      expression: ak.sum(objects['cjets'].pt, axis=1)
-    cjets_pt:
-      type: Regular
-      bins: 50
-      start: 20
-      stop: 500
-      label: c-Jet $p_T$ [GeV]
-      expression: objects['cjets'].pt
-    cjets_eta:
-      type: Regular
-      bins: 50
-      start: -2.5
-      stop: 2.5
-      label: c-Jet $\eta$
-      expression: objects['cjets'].eta
-    cjets_phi:
-      type: Regular
-      bins: 50
-      start: -3.14159
-      stop: 3.14159
-      label: c-Jet $\phi$
-      expression: objects['cjets'].phi
-    cjets_mass:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 100
-      label: c-Jet mass [GeV]
-      expression: objects['cjets'].mass
-    cjets_b:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1
-      label: c-Jets B
-      expression: objects['cjets'].btagUParTAK4B if hasattr(objects['cjets'], 'btagUParTAK4B') else objects['cjets'].btagPNetB 
-    cjets_cvsl:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1
-      label: c-Jets CvL
-      expression: objects['cjets'].btagUParTAK4CvL if hasattr(objects['cjets'], 'btagUParTAK4CvL') else objects['cjets'].btagPNetCvL 
-    cjets_btagPNetCvB:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1
-      label: c-Jets CvB
-      expression: objects['cjets'].btagUParTAK4CvB if hasattr(objects['cjets'], 'btagUParTAK4CvB') else objects['cjets'].btagPNetCvB 
-    cjets_btagPNetQvG:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 1
-      label: c-Jets QvG
-      expression: objects['cjets'].btagUParTAK4QvG if hasattr(objects['cjets'], 'btagUParTAK4QvG') else objects['cjets'].btagPNetQvG 
-    cjets_hadronFlavour:
-      type: IntCategory
-      categories:
-        - 0
-        - 4
-        - 5
-      label: c-Jets HadronFlavour
-      expression: objects['cjets'].hadronFlavour
-    cjets_h_dphi_inclusive:
-      type: Regular
-      bins: 50
-      start: 0
-      stop: 3.14159
-      label: $|\Delta \phi(\text{c-Jet}, H_{4\ell})|$
-      expression: np.abs(objects['zzcandidate_cjet_dphi_inclusive'])
-
-    # =========================================================================
     # Secondary Vertex observables
     # =========================================================================
     nSV:
@@ -619,42 +513,42 @@ histogram_config:
       start: 5
       stop: 300
       label: $p_T(\ell_1^{Z_1})$ [GeV]
-      expression: objects['best_zzcandidate'].z1.l1.pt
+      expression: ak.firsts(objects['best_zzcandidate'].z1.l1.pt)
     z1_l1_eta:
       type: Regular
       bins: 50
       start: -2.5
       stop: 2.5
       label: $\eta(\ell_1^{Z_1})$
-      expression: objects['best_zzcandidate'].z1.l1.eta
+      expression: ak.firsts(objects['best_zzcandidate'].z1.l1.eta)
     z1_l1_phi:
       type: Regular
       bins: 50
       start: -3.14159
       stop: 3.14159
       label: $\phi(\ell_1^{Z_1})$
-      expression: objects['best_zzcandidate'].z1.l1.phi
+      expression: ak.firsts(objects['best_zzcandidate'].z1.l1.phi)
     z1_l2_pt:
       type: Regular
       bins: 50
       start: 5
       stop: 300
       label: $p_T(\ell_2^{Z_1})$ [GeV]
-      expression: objects['best_zzcandidate'].z1.l2.pt
+      expression: ak.firsts(objects['best_zzcandidate'].z1.l2.pt)
     z1_l2_eta:
       type: Regular
       bins: 50
       start: -2.5
       stop: 2.5
       label: $\eta(\ell_2^{Z_1})$
-      expression: objects['best_zzcandidate'].z1.l2.eta
+      expression: ak.firsts(objects['best_zzcandidate'].z1.l2.eta)
     z1_l2_phi:
       type: Regular
       bins: 50
       start: -3.14159
       stop: 3.14159
       label: $\phi(\ell_2^{Z_1})$
-      expression: objects['best_zzcandidate'].z1.l2.phi
+      expression: ak.firsts(objects['best_zzcandidate'].z1.l2.phi)
 
     # =========================================================================
     # Lepton kinematics (Z2 leptons)
@@ -665,42 +559,42 @@ histogram_config:
       start: 5
       stop: 300
       label: $p_T(\ell_1^{Z_2})$ [GeV]
-      expression: objects['best_zzcandidate'].z2.l1.pt
+      expression: ak.firsts(objects['best_zzcandidate'].z2.l1.pt)
     z2_l1_eta:
       type: Regular
       bins: 50
       start: -2.5
       stop: 2.5
       label: $\eta(\ell_1^{Z_2})$
-      expression: objects['best_zzcandidate'].z2.l1.eta
+      expression: ak.firsts(objects['best_zzcandidate'].z2.l1.eta)
     z2_l1_phi:
       type: Regular
       bins: 50
       start: -3.14159
       stop: 3.14159
       label: $\phi(\ell_1^{Z_2})$
-      expression: objects['best_zzcandidate'].z2.l1.phi
+      expression: ak.firsts(objects['best_zzcandidate'].z2.l1.phi)
     z2_l2_pt:
       type: Regular
       bins: 50
       start: 5
       stop: 300
       label: $p_T(\ell_2^{Z_2})$ [GeV]
-      expression: objects['best_zzcandidate'].z2.l2.pt
+      expression: ak.firsts(objects['best_zzcandidate'].z2.l2.pt)
     z2_l2_eta:
       type: Regular
       bins: 50
       start: -2.5
       stop: 2.5
       label: $\eta(\ell_2^{Z_2})$
-      expression: objects['best_zzcandidate'].z2.l2.eta
+      expression: ak.firsts(objects['best_zzcandidate'].z2.l2.eta)
     z2_l2_phi:
       type: Regular
       bins: 50
       start: -3.14159
       stop: 3.14159
       label: $\phi(\ell_2^{Z_2})$
-      expression: objects['best_zzcandidate'].z2.l2.phi
+      expression: ak.firsts(objects['best_zzcandidate'].z2.l2.phi)
 
     # =========================================================================
     # Combined lepton arrays for MVA (4 leptons per event)
@@ -793,22 +687,22 @@ histogram_config:
       start: 0
       stop: 2
       label: is_qqZZ
-      expression: ak.ones_like(objects['best_zzcandidate'].p4.pt) * (1.0 if ('ZZto4L' in dataset and 'GluGluHtoZZ' not in dataset and 'GluGluToContinto2Z' not in dataset and 'GluGlutoContinto2Z' not in dataset and not ('SomeSMSignal' in dataset or 'HPlusCharm' in dataset) and not ('HPlusBottom' in dataset or 'HB_' in dataset or dataset.endswith('HB')) and not ('VBFHto' in dataset or 'ZHto' in dataset or 'WminusH' in dataset or 'WplusH' in dataset or 'TTH_' in dataset or 'bbH_' in dataset)) else 0.0)
+      expression: np.full(len(events), get_mva_truth_label(year, dataset) == 'qqZZ', dtype=np.int32)
     is_ggZZ:
       type: Integer
       start: 0
       stop: 2
       label: is_ggZZ
-      expression: ak.ones_like(objects['best_zzcandidate'].p4.pt) * (1.0 if (('GluGluToContinto2Z' in dataset or 'GluGlutoContinto2Z' in dataset) and 'GluGluHtoZZ' not in dataset and not ('SomeSMSignal' in dataset or 'HPlusCharm' in dataset) and not ('HPlusBottom' in dataset or 'HB_' in dataset or dataset.endswith('HB')) and not ('VBFHto' in dataset or 'ZHto' in dataset or 'WminusH' in dataset or 'WplusH' in dataset or 'TTH_' in dataset or 'bbH_' in dataset)) else 0.0)
+      expression: np.full(len(events), get_mva_truth_label(year, dataset) == 'ggZZ', dtype=np.int32)
     is_Signal:
       type: Integer
       start: 0
       stop: 2
       label: is_Signal
-      expression: ak.ones_like(objects['best_zzcandidate'].p4.pt) * (1.0 if (('SomeSMSignal' in dataset or 'HPlusCharm' in dataset) and not ('HPlusBottom' in dataset or 'HB_' in dataset or dataset.endswith('HB'))) else 0.0)
+      expression: np.full(len(events), get_mva_truth_label(year, dataset) == 'Signal', dtype=np.int32)
     is_Other_Higgs:
       type: Integer
       start: 0
       stop: 2
       label: is_Other_Higgs
-      expression: ak.ones_like(objects['best_zzcandidate'].p4.pt) * (1.0 if (('HPlusBottom' in dataset or 'HB_' in dataset or dataset.endswith('HB') or 'GluGluHtoZZ' in dataset or 'VBFHto' in dataset or 'ZHto' in dataset or 'WminusH' in dataset or 'WplusH' in dataset or 'TTH_' in dataset or 'bbH_' in dataset) and not ('SomeSMSignal' in dataset or 'HPlusCharm' in dataset) and 'GluGluToContinto2Z' not in dataset and 'GluGlutoContinto2Z' not in dataset and not ('ZZto4L' in dataset and 'GluGluHtoZZ' not in dataset)) else 0.0)
+      expression: np.full(len(events), get_mva_truth_label(year, dataset) == 'Other_Higgs', dtype=np.int32)
