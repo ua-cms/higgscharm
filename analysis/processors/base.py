@@ -227,8 +227,8 @@ class BaseProcessor(processor.ProcessorABC):
             dataset=events.metadata["dataset"],
             workflow_config=self.workflow_config,
         )
-        # 2026-11-25: "shifts_nominal_only" in corrections.objects keeps only the nominal entry of the jec_shifts branch (same nominal jets/leptons as the shift production, which differs from the plain "jec" path in 2022/23), no shift dirs; for nominal-only training productions (tagranknom workflows)
-        if "shifts_nominal_only" in (self.workflow_config.corrections_config.get("objects") or []):
+        # corrections.object_shifts: false (HcZZ schema) keeps only the nominal entry of the jec_shifts branch (same nominal jets/leptons and chunk names as the shift production, which differs from the plain "jec" path in 2022/23), no shift dirs
+        if "objects" in self.workflow_config.corrections_config and not self.workflow_config.corrections_config.get("object_shifts", True):
             shifts = shifts[:1]
 
         # 2026-11-26: 100 Hessian PDF eigenvector ratios w_k/w_0 (float32, nominal pass only) for the builder's per-bin Hessian (HCZZ_PDF_EIG=1; the per-event lhe_pdf weight overestimates the PDF uncertainty, see lhepdf.lhepdf_eigen_ratios)

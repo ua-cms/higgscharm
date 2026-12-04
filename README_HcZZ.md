@@ -21,7 +21,7 @@ GEN c or b jet), FS envelope of the signal, Z+X 30%.
 ## Where things are
 | what | where |
 |---|---|
-| production workflows | `analysis/workflows/hplusc_mva_4class_ctag2d_jkin.yaml` (backgrounds, data, H+c, H+b, every era, all shifts); `..._jkinnom.yaml` (nominal only, MVA training rows), `..._jkinnom_trainonly.yaml` (extra gg→ZZ, training only); `hplusc_mva_4class_CR_merged_final.yaml` (Z+X control regions) |
+| production workflows | `analysis/workflows/hplusc_mva_4class_ctag2d_jkin.yaml` (backgrounds, data, H+c, H+b, every era; `object_shifts: true` = all shift passes, `false` = nominal only; its nominal `base/` files are also the MVA training rows), `..._jkin_trainonly.yaml` (extra gg→ZZ, training only, `object_shifts: false`); `hplusc_mva_4class_CR_merged_final.yaml` (Z+X control regions) |
 | HcZZ corrections | `analysis/corrections/`: `hczz_legacy/` (JEC/JER, lepton scale/smearing), `hzz_lepton.py`, `ctag2d.py`, `zz_kfactor.py`, `higgs_hf.py`, `lhepdf.py`, `hb_syst_transfer.py` |
 | MVA scoring | `analysis/postprocess/run_mva_postprocess.py`, `mva_inference.py`, `kfold.py`, `mva_registry.py` |
 | model | `models/registry.yaml`, `models/kf_dd_jkin_h128l3_trpt/` (5 fold models + config), [`models/README.md`](models/README.md) |

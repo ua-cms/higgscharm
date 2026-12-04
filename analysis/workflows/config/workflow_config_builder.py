@@ -61,6 +61,8 @@ class WorkflowConfigBuilder:
             # HcZZ schema (objects: [jec | jec_shifts, jet_vetomaps, muon_ss, electon_ss,
             # met_phi]); handled by analysis/corrections/hczz_legacy
             corrections["objects"] = self.config["corrections"]["objects"]
+            # object_shifts as in the upstream schema (true: JES/JER and lepton scale/resolution shift passes; false: nominal pass only)
+            corrections["object_shifts"] = self.config["corrections"].get("object_shifts", True)
         else:
             corrections["object"] = self.config["corrections"]["object"]
             corrections["object_shifts"] = self.config["corrections"]["object_shifts"]

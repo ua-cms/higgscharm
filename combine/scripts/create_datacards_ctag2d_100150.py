@@ -555,7 +555,7 @@ if JES_REGROUPED:
         + [f"CMS_res_j_{e}" for e in JES_ERA_SUFFIX]
         + [s for s in JECSHIFTS_SYSTEMATICS if s not in ("CMS_scale_j", "CMS_res_j")]
     )
-# 2026-11-25: HCZZ_NO_SHIFTS=1 drops every shift-directory nuisance (JES/JER, lepton scale/res) for productions without shift dirs (e.g. *_tagranknom, shifts_nominal_only); weight-based systematics stay; for model/selection comparisons only, never a nominal card
+# 2026-11-25: HCZZ_NO_SHIFTS=1 drops every shift-directory nuisance (JES/JER, lepton scale/res) for productions without shift dirs (e.g. *_tagranknom, object_shifts: false); weight-based systematics stay; for model/selection comparisons only, never a nominal card
 if os.environ.get("HCZZ_NO_SHIFTS") == "1":
     JECSHIFTS_SYSTEMATICS = []
 

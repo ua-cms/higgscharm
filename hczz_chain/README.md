@@ -92,11 +92,9 @@ events are not chunk-named: fold = row index % 5 (Z+X is not in the training). S
 
 ## Retraining the model (only if needed)
 ```bash
-# nominal-only production for the rows (as the jkin workflow, no shift dirs) + extra training gg->ZZ (2023 eras)
-export HCZZ_WF_SR=hplusc_mva_4class_ctag2d_jkinnom HCZZ_WF_SIG=hplusc_mva_4class_ctag2d_jkinnom HCZZ_WF_HB=hplusc_mva_4class_ctag2d_jkinnom
-for e in 2022preEE 2022postEE 2023preBPix 2023postBPix 2024; do for w in sr sig hb; do hczz_chain/run.sh produce $e $w --submit; done; done   # (sr also submits data, not needed for the rows)
+# rows come from the nominal base/ files of the jkin production (no separate production; a nominal-only one = object_shifts: false in the workflow yaml) + extra training gg->ZZ (2023 eras)
 for e in 2023preBPix 2023postBPix; do for d in GluGlutoContinto2Zto4E_mcfm701 GluGlutoContinto2Zto4Mu_mcfm701; do
-  python3 submit_condor.py -w hplusc_mva_4class_ctag2d_jkinnom_trainonly -y $e -d $d --nfiles 15 --output_format parquet --jobflavor workday --submit; done; done
+  python3 submit_condor.py -w hplusc_mva_4class_ctag2d_jkin_trainonly -y $e -d $d --nfiles 15 --output_format parquet --jobflavor workday --submit; done; done
 for e in 2022preEE 2022postEE 2023preBPix 2023postBPix 2024; do hczz_chain/training/kfold_jkin_rows.sh extract $e; done   # rows (condor, tomorrow)
 hczz_chain/training/kfold_jkin_rows.sh compose                                                                       # b-hive datasets hcZZ_kf<k>_trjkin[_test]
 for k in 0 1 2 3 4; do hczz_chain/training/train_kfold_jkin.sh $k jkin; done                                          # GPU jobs

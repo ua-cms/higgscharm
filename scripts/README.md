@@ -7,7 +7,4 @@ The chain runs them as `hczz_chain/run.sh zx <2223|2024>`:
 3. `run_zx_inference.py --model-name <model>`: rename the CR columns to the MVA inputs (per-jet arrays rebuilt from the `_0/_1/_2`
    columns, |Δφ| wrapped to [0, π]) and score the Z+X events (k-fold: fold = row index % 5).
 
-Other scripts: `compute_fake_rates.py`, `plot_fake_rates_1d.py`, `print_fake_rate_table.py` (fake rates from the Z+ℓ workflows; the
-cards use the pkatris fake rates, not these), `print_zx_summary_table.py` (yield table), `zx_fs_uncertainty.py` (Z+X normalisation
-uncertainty per final state from CR statistics, fake-rate ±1σ and fake composition; the cards use a single 30%),
-`make_hzz_lepton_sf_json.py` (CJLST HZZ lepton SF ROOT maps → correctionlib JSON in `analysis/data/lepton_hzz/`).
+Other scripts: `make_hzz_lepton_sf_json.py` (CJLST HZZ lepton SF ROOT maps → correctionlib JSON in `analysis/data/lepton_hzz/`).

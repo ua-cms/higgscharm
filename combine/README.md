@@ -8,6 +8,6 @@ in this order:
 - `create_datacards_ctag2d_100150_stitched.py`: FS-stitched signal (4FS + 3FS), stitched H+b (`hb_stitch.py`), PDF/αs normalisation switches
 - `create_datacards_ctag2d_100150_stitched_decorr.py`: stitched signal + split `CMS_ctag2d`, the 2022/23 builder the chain runs; `create_datacards_2024.py`: 2024 patches on top
 - `eos_io.py`: EOS reads (xrootd fallback), Hessian PDF columns (`HCZZ_PDF_EIG`), `njet_filter.py` (`HCZZ_NJET=ge1`)
-- `musf_recompute.py`: per-event muon ID SF for parquets that lack it; `plot_systematic_templates.py`: Up/Down template plots of a card
+- `musf_recompute.py`: per-event muon ID SF for parquets that lack it
 
 `setup_cmssw.sh` builds the combine area (CMSSW_14_1_0_pre4 + HiggsAnalysis/CombinedLimit v10.5.0) that `$HCZZ_COMBINE_SRC` points to.

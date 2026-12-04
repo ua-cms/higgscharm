@@ -1,10 +1,10 @@
-# HcZZ final production (nominal only, for the MVA training rows): result of 2026-12-01 (expected r < 411.5 / 327.5 / 253.5 for 2022+23 / 2024 / combined), MVA kf_dd_jkin_h128l3_trpt.
-# One workflow for every sample (backgrounds, H+c signal 4FS + 3FS, H+b 5FS + 4FS; 2022-2024), as 2024 already was; samples: hczz_chain/datasets.yaml. hplusc_mva_4class_ctag2d_jkinnom_trainonly.yaml is a symlink to this file (own output dir for the extra CJLST mcfm gg->ZZ used only in the MVA training).
+# HcZZ MVA training-only production: the extra CJLST mcfm gg->ZZ samples used only in the MVA training (never in a datacard), MVA kf_dd_jkin_h128l3_trpt.
+# Same selection, corrections and weights as hplusc_mva_4class_ctag2d_jkin.yaml, nominal pass only (object_shifts: false); own output dir so these samples stay out of the card inputs.
 # Selection: trigger, golden JSON, good vertex, ZZ->4l best candidate, >= 1 jet (pT > 20 GeV, |eta| < 2.5, tightLepVeto ID, dR(jet, lepton) > 0.4); no c-tag WP and no c-jet object; jets in pT order; per-jet 2D c-tag category jet_ctag2d_cat.
-# Corrections: JEC/JER (jec_shifts, 11 regrouped JES sources) with jet veto maps and muon/electron scale+smearing, nominal pass only (shifts_nominal_only, no shift dirs; same events and chunk names as hplusc_mva_4class_ctag2d_jkin).
+# Corrections: JEC/JER (jec_shifts, 11 regrouped JES sources) with jet veto maps and muon/electron scale+smearing, every JES/JER/lepton scale/resolution shift in its own output subdir <dataset>/base/<shift>/.
 # Event weights: generator, pileup, parton shower, LHE scale + PDF (+ lhepdf_eig001..100 eigenvector columns), NNLOPS, Higgs HF, HZZ lepton SFs (4 best-candidate leptons), Run-3 ZZ k-factors, 2D c-tag SF.
 # MVA: not run here; analysis/postprocess/run_mva_postprocess.py --model-name kf_dd_jkin_h128l3_trpt scores the parquets out-of-fold (decay angles and jet-4l kinematics computed there); classes qqZZ, ggZZ, Signal (H+c), Other_Higgs.
-# Earlier names: hplusc_mva_4class_ctag2d_tagranknom_{bkg,fschad,hb} (the EOS production of the result, same content split into three output dirs; it also had b+c-sorted cjets_* columns, which the MVA does not use).
+# Earlier names: hplusc_mva_4class_ctag2d_tagrank_{bkg,fschad,hb} (the EOS production of the result, same content split into three output dirs; it also had b+c-sorted cjets_* columns, which the MVA does not use).
 
 datasets:
   data:
@@ -120,8 +120,9 @@ event_selection:
       - atleast_one_jet
 
 corrections:
+  # true: every JES/JER/lepton scale/resolution shift in its own subdir <dataset>/base/<shift>/; false: nominal pass only (same events and chunk names)
+  object_shifts: false
   objects:
-    - shifts_nominal_only
     - jec_shifts
     # 2026-11-03: JME Regrouped JES sources (11 per era) + JER per era instead of Total JES + JER per year
     - jes_regrouped

@@ -15,8 +15,8 @@ event has one fold everywhere; the scorer uses the same function (analysis/postp
 Samples: signal = card stitching (4FS HPlusCharm* n_genc10 == 0 + 3FS Stitch3FS_cH_* n_genc10 >= 1) with the card's physical 4FS/3FS mix;
 qqZZ = ZZto4L (powheg), ggZZ = gg->ZZ continuum (+ CJLST 2023 mcfm701 4e/4mu, training only), Other Higgs = ggH, VBF, WH, ZH, ttH, H+b
 (2022/23 stitched: 5FS n_genb10 == 0 + 4FS >= 1; 2024 5FS only). Other Higgs mix: ALL ggH, WH 25%, H+b 10%, VBF/ZH/ttH relative to WH by
-sqrt(card yield), each capped at what is available. Production: HCZZ_WF_TRAIN (default hplusc_mva_4class_ctag2d_jkinnom, everything in
-one dir); the nominal model was built from the same content split by sample type: HCZZ_WF_TRAIN=hplusc_mva_4class_ctag2d_tagranknom
+sqrt(card yield), each capped at what is available. Production: HCZZ_WF_TRAIN (default hplusc_mva_4class_ctag2d_jkin, everything in
+one dir; only the nominal base/*.parquet files are read, shift subdirs are ignored) + <wf>_trainonly; the nominal model was built from the same content split by sample type: HCZZ_WF_TRAIN=hplusc_mva_4class_ctag2d_tagranknom
 (<wf>_{bkg,fschad,hb,trainonly}).
 """
 import glob, hashlib, json, os, re, sys
@@ -37,7 +37,7 @@ def _n_inputs(cfg_name):
 
 
 NIN = _n_inputs(CFG)
-WF_TRAIN = os.environ.get("HCZZ_WF_TRAIN", "hplusc_mva_4class_ctag2d_jkinnom")
+WF_TRAIN = os.environ.get("HCZZ_WF_TRAIN", "hplusc_mva_4class_ctag2d_jkin")
 SPLIT = WF_TRAIN.endswith("tagranknom")   # split production of the nominal model: <wf>_{bkg,fschad,hb,trainonly}
 WF_BKG, WF_SIG = (f"{WF_TRAIN}_bkg", f"{WF_TRAIN}_fschad") if SPLIT else (WF_TRAIN, WF_TRAIN)
 CFG_KF = TRAIN_CFG + "_kfold"
@@ -87,7 +87,7 @@ SAMPLES = [  # (process, class, prefixes)
 # card yields of the n2 2022/23 and 2024 binned cat40 cards (Other Higgs processes), for the sqrt mix
 CARD = {"VBF": 4.6665 + 7.7321, "WH": 0.6629 + 0.9106 + 1.1017 + 1.5053, "ZH": 1.3972 + 2.3493, "ttH": 0.9960 + 1.5095}  # 2022/23 + 2024
 F_WH, F_HB = 0.25, 0.10   # 2026-11-14 (user): WH 25% of Other Higgs, no 600k minimum (was OH_MIN 600000, ggH >= 50%)
-TRAINONLY_WF = f"{WF_TRAIN}_trainonly"   # jkinnom_trainonly (merged) or tagranknom_trainonly (split)
+TRAINONLY_WF = f"{WF_TRAIN}_trainonly"   # jkin_trainonly (merged) or tagranknom_trainonly (split)
 
 
 def chunk_fold(name):

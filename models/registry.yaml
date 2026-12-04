@@ -7,7 +7,7 @@ default: kf_dd_jkin_h128l3_trpt  # nominal since 2026-11-28; final full-systemat
 models:
   kf_dd_jkin_h128l3_trpt:
     status: nominal  # 2026-11-28 (user: keep jkin and finalise), frozen; final chain = jkin production (one workflow hplusc_mva_4class_ctag2d_jkin, earlier split into tagrank_{bkg,fschad,hb}; no BTV Loose c-jet, >= 1 jet, no b+c ordering), full systematics: r < 411.5 (2022/23), 327.5 (2024), 253.5 (2022-2024), held-out D_kappa AUC S/all 0.782 (2022/23) / 0.788 (2024), ZZ sculpting R(115-135) 1.01-1.02
-    description: 'HcZZ 4-class MLP (128 x 3, DisCo 1.42 on ZZ in 105-160 GeV), 66 inputs: 4l kinematics and angles, the first 3 jets in exact pT order (HCZZ_JET_ORDER=ptsort) with their 2D c-tag category one-hots and dphi/deta to the 4l system; trained on the nominal-only jkinnom production (>= 1 jet), card signal mix, stitched H+b; 5-fold cross-application'
+    description: 'HcZZ 4-class MLP (128 x 3, DisCo 1.42 on ZZ in 105-160 GeV), 66 inputs: 4l kinematics and angles, the first 3 jets in exact pT order (HCZZ_JET_ORDER=ptsort) with their 2D c-tag category one-hots and dphi/deta to the 4l system; trained on the nominal-only production hplusc_mva_4class_ctag2d_tagranknom (same events as the nominal base/ files of hplusc_mva_4class_ctag2d_jkin, >= 1 jet), card signal mix, stitched H+b; 5-fold cross-application'
     jet_order: ptsort  # the scorer sets HCZZ_JET_ORDER from this key
     config: models/kf_dd_jkin_h128l3_trpt/hc_zzto4l_mw_training_4class_fsextv2_comb2224_noid_nomult_dd_jkin_kfold.yml
     model: models/kf_dd_jkin_h128l3_trpt/kf0/best_model.pt
