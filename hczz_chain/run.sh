@@ -94,7 +94,7 @@ zx)
 card2223)
   W=$CARDS/2223$HBSFX; KC=$W/card_b0p1r0p5cat40; mkdir -p $W $KC; lcg; export HCZZ_KAPPA
   A="--scored-dir $BKG --jecshifts-dir $BKG --automcstats-threshold 10 --eras $HCZZ_ERAS_2223 --zx-dir $ZX --mass-window 105 160 --sumw-table $SUMW/sumw_table.json --fs-scored-dir $SIG --sumw-4fs-dir $RAWS"
-  ST="--signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --sumw-3fs-dir $RAWS --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --pdf-ch $HCZZ_PDF_CH --gg-scale-json-dir $INPUTS/gg_scale_new4fs"
+  ST="--signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --sumw-3fs-dir $RAWS --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --pdf-ch $HCZZ_PDF_CH ${HCZZ_ALPHAS_CH:+--alphas-ch $HCZZ_ALPHAS_CH} --gg-scale-json-dir $INPUTS/gg_scale_new4fs"
   K="--ctag2d-capfix none --fs-prescribed full --fs-scale-mode separate --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
   [ -n "$HBSFX" ] && K="$K --hb-mode stitched --hb-scored-dir $HBS --hb-sumw-dir $RAWH"
   ( cd $SCRIPTS; python3 -u $TOOLS/dump_events_2d.py --dump $W/events_2d.npz $A $ST $K --output $W/card_dumpbuild > $W/dump.log 2>&1 ) || { log "DUMP FAILED"; exit 1; }
@@ -116,7 +116,7 @@ card2024)
     SIGA="--signal-mode 4fs --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --sig4fs-scale-json $INPUTS/new4fs_pooled.json"
   fi
   A="--scored-dir $BKG --jecshifts-dir $BKG --sumw-dir $RAWB --zx-dir $ZX --automcstats-threshold 10 --eras 2024 --mass-window 105 160 --fs-scored-dir $BKG \
-   --sumw-4fs-dir $RAWB --sumw-3fs-dir $RAWB $SIGA --pdf-ch $HCZZ_PDF_CH --ctag2d-capfix none --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
+   --sumw-4fs-dir $RAWB --sumw-3fs-dir $RAWB $SIGA --pdf-ch $HCZZ_PDF_CH ${HCZZ_ALPHAS_CH:+--alphas-ch $HCZZ_ALPHAS_CH} --ctag2d-capfix none --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
   [ -n "$HBSFX" ] && A="$A --hb-mode stitched --hb-scored-dir $BKG --hb-sumw-dir $RAWB"   # no 2024 4FS H+b: the SR 5FS sample over its whole phase space at K_5FS
   ( cd $SCRIPTS; python3 -u $TOOLS/dump_events_2d_2024.py --dump $W/events_2d.npz $A --output $W/card_dumpbuild > $W/dump.log 2>&1 ) || { log "DUMP FAILED"; exit 1; }
   rm -rf $W/card_dumpbuild

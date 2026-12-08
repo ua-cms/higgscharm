@@ -143,6 +143,9 @@ def _parse_own_args():
                         "replacing the Signal entry of pdf_gg (otherwise correlated with ggZZ). LHCHWG-2026-007 "
                         "slides: O(5-10%%); neither the 3FS (nf_3 set unknown to Nano) nor our 4FS has usable "
                         "LHEPdfWeight, so the value comes from the official H->gg 4FS FxFx (2026-10-12)")
+    p.add_argument("--alphas-ch", default=None, metavar="LNN",
+                   help="with --pdf-ch: Signal alpha_s lnN as its own nuisance alphas_cH (Delta alpha_s = 0.0015, PDF + matrix-element alpha_s; "
+                        "2026-12-08: 3FS 1.5-1.7%% from regenerated LHE with the MG systematics module, 4FS 2.4-3.1%% from MiniAOD, yield-weighted ~1.8-2.0%%)")
     p.add_argument("--gg-scale-json-dir", default="/eos/user/s/snandaku/Analysis/fs_stitch_gg_2026_10_02/out",
                    help="--fs-prescribed: gg_<era>.json with the 4FS sigma_scale_pb per c-hadron class (official H->gg; "
                         "since 2026-10-13 our rebuilt 4FS H->ZZ: Analysis/fs_stitch_new4fs_2026_10_13/out)")
@@ -197,6 +200,8 @@ def _parse_own_args():
         p.error("--sig4fs-scale-json needs --signal-mode 4fs")
     if own.pdf_ch and own.fs_prescribed == "none" and not own.sig4fs_scale_json:
         p.error("--pdf-ch needs --fs-prescribed")
+    if own.alphas_ch and not own.pdf_ch:
+        p.error("--alphas-ch needs --pdf-ch")
     if own.fs_scale_mode != "envelope" and own.fs_prescribed == "none":
         p.error("--fs-scale-mode separate needs --fs-prescribed")
     if own.fs_prescribed != "none" and own.signal_mode != "stitched":
@@ -972,6 +977,9 @@ def write_datacard_fs(histograms, root_filename, output_dir, include_zx=True, au
             cc = ["-"] * len(procs)
             cc[isig] = CFG.pdf_ch
             out.append(f"{'pdf_cH':<25}{'lnN':<8}" + "".join(f"{v:<{max(12, len(v) + 1)}}" for v in cc).rstrip())
+            if CFG.alphas_ch:
+                cc[isig] = CFG.alphas_ch
+                out.append(f"{'alphas_cH':<25}{'lnN':<8}" + "".join(f"{v:<{max(12, len(v) + 1)}}" for v in cc).rstrip())
             continue
         if tok and tok[0] == "QCDscale_gg":
             vals = tok[2:]
@@ -1001,7 +1009,8 @@ def write_datacard_fs(histograms, root_filename, output_dir, include_zx=True, au
         print(f"  datacard: PDF+alphas lnN rows added ({sorted(set(n for n, _ in HIGGS_PDF.values()))})")
     print(f"  datacard: QCDscale_gg removed from Signal"
           + ("; QCDscale_ccH 0.973/1.044 added" if CFG.fs_prescribed == "shape" else "")
-          + (f"; Signal pdf_gg -> pdf_cH {CFG.pdf_ch}" if CFG.pdf_ch else ""))
+          + (f"; Signal pdf_gg -> pdf_cH {CFG.pdf_ch}" if CFG.pdf_ch else "")
+          + (f"; alphas_cH {CFG.alphas_ch}" if CFG.alphas_ch else ""))
     return path
 
 
