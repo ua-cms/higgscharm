@@ -282,6 +282,58 @@ if CFG.eras:
     dc.ERAS[:] = [e for e in dc.ERAS if e in CFG.eras]
     dc.TOTAL_LUMI_PB = sum(dc.LUMINOSITY_PB[e] for e in dc.ERAS)
     print(f"eras restricted to {dc.ERAS} ({dc.TOTAL_LUMI_PB:.1f} pb^-1)")
+
+
+# 2026-12-10 (user): Higgs scale templates divided by their INCLUSIVE (pre-veto, pre-selection) muR/muF ratio instead of rescaled to the
+# in-window nominal integral, so they keep the acceptance effect (ggH >= 1 jet: muR 0.982/1.022) and drop only the inclusive rate covered by
+# QCDscale_<proc> (Physics Days recipe, as the signal with --fs-prescribed shape). Ratio per process = sum over (era, norm group) of
+# xs * lumi * S_k / S_nom over xs * lumi, S = sumw_preveto_genc{0,1,2p}_scalevar of the sumw sidecars in --sumw-dir. HCZZ_HIGGS_SCALE_INCL=0
+# restores the in-window rescaling. A process without scalevar sums in any of its sidecars keeps the in-window rescaling (printed).
+def higgs_inclusive_scale_ratios(sumw_dir):
+    idx = {"Up": {"scalevar_muR": 7, "scalevar_muF": 5}, "Down": {"scalevar_muR": 1, "scalevar_muF": 3}}
+    S = defaultdict(lambda: np.zeros(9))
+    missing = set()
+    for era in dc.ERAS:
+        era_dir = os.path.join(sumw_dir, era)
+        if not E.isdir(era_dir):
+            continue
+        for ds in E.listdir(era_dir):
+            proc = dc.get_process_from_path(ds)
+            if proc not in HIGGS_QCDSCALE:
+                continue
+            g = dc.norm_group(ds)
+            for f in E.files(os.path.join(era_dir, ds, "sumw"), ".json"):
+                d = E.read_json(f)   # duplicated chunks (resubmissions) only enter the ratio S_k / S_nom, where they cancel
+                keys = [k for k in ("sumw_preveto_genc0_scalevar", "sumw_preveto_genc1_scalevar", "sumw_preveto_genc2p_scalevar") if k in d]
+                if len(keys) != 3:
+                    missing.add((proc, era, ds))
+                    continue
+                S[(proc, era, g)] += sum(np.array(d[k], dtype=float) for k in keys)
+    out = {}
+    for proc in HIGGS_QCDSCALE:
+        if any(m[0] == proc for m in missing):
+            print(f"  Higgs scale: {proc} has sidecars without scalevar sums -> in-window rescaling kept")
+            continue
+        groups = [(era, g) for (p, era, g) in S if p == proc]
+        if not groups:
+            continue
+        wsum = sum(dc.group_xs_pb(era, g) * dc.LUMINOSITY_PB[era] for era, g in groups)
+        for d_, by in idx.items():
+            for s_, k in by.items():
+                r = sum(dc.group_xs_pb(era, g) * dc.LUMINOSITY_PB[era] * S[(proc, era, g)][k] / S[(proc, era, g)][4] for era, g in groups) / wsum
+                out[(proc, f"{s_}_{proc}", d_)] = r
+        print(f"  Higgs scale inclusive ratios {proc}: muR {out[(proc, f'scalevar_muR_{proc}', 'Up')]:.4f}/{out[(proc, f'scalevar_muR_{proc}', 'Down')]:.4f}"
+              f" muF {out[(proc, f'scalevar_muF_{proc}', 'Up')]:.4f}/{out[(proc, f'scalevar_muF_{proc}', 'Down')]:.4f}")
+    return out
+
+
+if CFG.higgs_scale_norm and os.environ.get("HCZZ_HIGGS_SCALE_INCL", "1") == "1":
+    _ap = argparse.ArgumentParser(add_help=False); _ap.add_argument("--sumw-dir")
+    _sd = _ap.parse_known_args()[0].sumw_dir or os.environ.get("HCZZ_HIGGS_SUMW_DIR")   # 2022/23 cards use --sumw-table: run.sh exports the raw SR production
+    if not _sd:
+        raise SystemExit("HCZZ_HIGGS_SCALE_INCL=1 needs --sumw-dir or HCZZ_HIGGS_SUMW_DIR (the raw production with the sumw sidecars)")
+    dc.NORM_TARGET.update(higgs_inclusive_scale_ratios(_sd))
+    print(f"Higgs scale templates: divided by the inclusive ratio (acceptance kept) for {sorted({k[0] for k in dc.NORM_TARGET})}")
 PREVETO_4FS = json.load(open(CFG.preveto_genc_4fs)) if CFG.preveto_genc_4fs else None
 # the fschad productions (4FS 10-02, new 3FS 10-07) carry the muon ID SF in their weights
 # 2026-12-02: productions with the HZZ lepton SFs in weight_nominal: the fschad signal workflows and the merged final workflow hplusc_mva_4class_ctag2d_jkin

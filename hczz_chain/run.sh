@@ -92,10 +92,10 @@ zx)
   python3 -u scripts/run_zx_inference.py --model-name $HCZZ_MODEL --input $ZXEST --output $ZX --eras $ERAS > $ZX/inference_$P.log 2>&1
   rc=$?; log "Z+X inference rc $rc, errors: $(grep -ci error $ZX/inference_$P.log)"; exit $rc ;;
 card2223)
-  W=$CARDS/2223$HBSFX; KC=$W/card_b0p1r0p5cat40; mkdir -p $W $KC; lcg; export HCZZ_KAPPA
+  W=$CARDS/2223$HBSFX; KC=$W/card_b0p1r0p5cat40; mkdir -p $W $KC; lcg; export HCZZ_KAPPA; export HCZZ_HIGGS_SUMW_DIR=$RAWB   # inclusive Higgs scale ratios (the 2022/23 card reads --sumw-table)
   A="--scored-dir $BKG --jecshifts-dir $BKG --automcstats-threshold 10 --eras $HCZZ_ERAS_2223 --zx-dir $ZX --mass-window 105 160 --sumw-table $SUMW/sumw_table.json --fs-scored-dir $SIG --sumw-4fs-dir $RAWS"
   ST="--signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --sumw-3fs-dir $RAWS --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --pdf-ch $HCZZ_PDF_CH ${HCZZ_ALPHAS_CH:+--alphas-ch $HCZZ_ALPHAS_CH} --gg-scale-json-dir $INPUTS/gg_scale_new4fs"
-  K="--ctag2d-capfix none --fs-prescribed full --fs-scale-mode separate --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
+  K="--ctag2d-capfix none --fs-prescribed $HCZZ_FS_PRESCRIBED --fs-scale-mode separate --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
   [ -n "$HBSFX" ] && K="$K --hb-mode stitched --hb-scored-dir $HBS --hb-sumw-dir $RAWH"
   ( cd $SCRIPTS; python3 -u $TOOLS/dump_events_2d.py --dump $W/events_2d.npz $A $ST $K --output $W/card_dumpbuild > $W/dump.log 2>&1 ) || { log "DUMP FAILED"; exit 1; }
   rm -rf $W/card_dumpbuild
@@ -111,7 +111,7 @@ card2024)
   T=${1:-kappa}; SM=${2:-$HCZZ_SIGNAL_2024}; if [ $T = plain ]; then unset HCZZ_KAPPA; else export HCZZ_KAPPA; fi
   W=$CARDS/2024_$T$([ $SM = 4fs ] && echo _4fs)$HBSFX; KC=$W/card_b0p1r0p5cat40; mkdir -p $W $KC; lcg; export HCZZ_ALLOW_MISSING_SYST=$HCZZ_ALLOW_MISSING_SYST_2024
   if [ $SM = stitched ]; then   # 4FS n_genc10 == 0 + 3FS (Stitch3FS_cH_*_2024) n_genc10 >= 1, as 2022/23 (2026-11-16)
-    SIGA="--signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --gg-scale-json-dir $INPUTS/gg_scale_new4fs --fs-prescribed full --fs-scale-mode separate"
+    SIGA="--signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --gg-scale-json-dir $INPUTS/gg_scale_new4fs --fs-prescribed $HCZZ_FS_PRESCRIBED --fs-scale-mode separate"
   else
     SIGA="--signal-mode 4fs --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --sig4fs-scale-json $INPUTS/new4fs_pooled.json"
   fi

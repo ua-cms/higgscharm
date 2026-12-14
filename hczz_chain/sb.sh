@@ -1,5 +1,5 @@
 #!/bin/bash
-# HcZZ m4l sidebands (2026-11-19): 70-105 + 160-180 GeV next to the 105-160 signal region, ZZ theory priors kept.
+# HcZZ m4l sidebands (2026-11-19): 70-105 + 160-180 GeV next to the 105-160 signal region, ZZ theory priors kept; windows and m' edges overridable (HCZZ_SB_WINDOWS, HCZZ_SB_MEDGES), e.g. the 2026-12-09 ZZ control region 70,105,160,350 with 70,85,95,105,125,145,195,295 (m4l 160-180-200-250-350)
 # Separate from run.sh so the running card jobs (bash reads run.sh lazily) are not touched. One stage per call, P = 2223 | 2024:
 #   sb.sh zx <P>     Z+X estimate in 70-180 GeV (the builder keeps the sideband windows only), MVA-scored, own dirs (*_sb...)
 #   sb.sh card <P>   sideband card: same D_kappa categories as the nominal 2D card of P, m4l bins 70-85-95-105 | 160-180 per category
@@ -53,12 +53,12 @@ card)  # builder arguments of run.sh card2223 / card2024 kappa except the mass w
   if [ $P = 2223 ]; then
     A="--scored-dir $BKG --jecshifts-dir $BKG --automcstats-threshold 10 --eras $ERAS --zx-dir $ZX --mass-window $LO $HI --sumw-table $SUMW/sumw_table.json --fs-scored-dir $SIG --sumw-4fs-dir $RAWS"
     A="$A --signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --sumw-3fs-dir $RAWS --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --pdf-ch $HCZZ_PDF_CH ${HCZZ_ALPHAS_CH:+--alphas-ch $HCZZ_ALPHAS_CH} --gg-scale-json-dir $INPUTS/gg_scale_new4fs"
-    A="$A --ctag2d-capfix none --fs-prescribed full --fs-scale-mode separate --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
+    A="$A --ctag2d-capfix none --fs-prescribed $HCZZ_FS_PRESCRIBED --fs-scale-mode separate --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
     [ -n "$HBSFX" ] && A="$A --hb-mode stitched --hb-scored-dir $HBS --hb-sumw-dir $RAWH"
   else
     export HCZZ_ALLOW_MISSING_SYST=$HCZZ_ALLOW_MISSING_SYST_2024
     A="--scored-dir $BKG --jecshifts-dir $BKG --sumw-dir $RAWB --zx-dir $ZX --automcstats-threshold 10 --eras 2024 --mass-window $LO $HI --fs-scored-dir $BKG --sumw-4fs-dir $RAWB --sumw-3fs-dir $RAWB"
-    A="$A --signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --gg-scale-json-dir $INPUTS/gg_scale_new4fs --fs-prescribed full --fs-scale-mode separate"
+    A="$A --signal-mode stitched --sigma-4fs-fb $HCZZ_SIGMA_4FS_FB --sigma-3fs-fb $HCZZ_SIGMA_3FS_FB --sigma-total-fb $HCZZ_SIGMA_TOTAL_FB --preveto-genc-4fs $INPUTS/preveto_genc_4fs.json --gg-scale-json-dir $INPUTS/gg_scale_new4fs --fs-prescribed $HCZZ_FS_PRESCRIBED --fs-scale-mode separate"
     A="$A --pdf-ch $HCZZ_PDF_CH ${HCZZ_ALPHAS_CH:+--alphas-ch $HCZZ_ALPHAS_CH} --ctag2d-capfix none --split-other-higgs --per-process-bkg-scale --higgs-scale-norm"
     [ -n "$HBSFX" ] && A="$A --hb-mode stitched --hb-scored-dir $BKG --hb-sumw-dir $RAWB"
   fi

@@ -1143,6 +1143,8 @@ NORM_DECOUPLED = {
 }
 # 2026-11-25: integral ratio varied/nominal of every NORM_DECOUPLED template before its rescaling, {(proc, syst, direction): r}; with HCZZ_QQZZ_SCALE_ASYM=1 write_datacard takes the QCDscale_qqZZ lnN from the qqZZ entries (asymmetric, our selection) instead of the flat 4%.
 NORM_SHIFT = {}
+# 2026-12-10: {(proc, syst, direction): inclusive (pre-selection) varied/nominal ratio}; a NORM_DECOUPLED template with an entry here is divided by it instead of rescaled to the in-window nominal integral, so it keeps its acceptance effect (Physics Days recipe: drop only the inclusive normalisation). Filled by the stitched builder for the Higgs scale templates (HCZZ_HIGGS_SCALE_INCL).
+NORM_TARGET = {}
 QQZZ_SCALE_ASYM = os.environ.get("HCZZ_QQZZ_SCALE_ASYM") == "1"
 
 
@@ -1250,7 +1252,7 @@ def build_histograms(mc_data, zx_scores, zx_weights, jec_data=None):
                     # per-bin acceptance+shape distortion. Variance scales as
                     # the square of the same factor: Var(c*X) = c^2 * Var(X).
                     NORM_SHIFT[(proc, syst, direction)] = hs.sum() / h.sum()
-                    c = h.sum() / hs.sum()
+                    c = 1.0 / NORM_TARGET[(proc, syst, direction)] if (proc, syst, direction) in NORM_TARGET else h.sum() / hs.sum()
                     hs = hs * c
                     hs2 = hs2 * c ** 2
                 histograms[f"{proc}_{syst}{direction}"] = hs.astype(np.float64)

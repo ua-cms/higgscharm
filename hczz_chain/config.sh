@@ -29,6 +29,7 @@ HCZZ_ZX_MASS=${HCZZ_ZX_MASS:-"105 160"}
 # --- cards ---
 HCZZ_ERAS_2223=${HCZZ_ERAS_2223:-"2022preEE 2022postEE 2023preBPix 2023postBPix"}
 HCZZ_SIGMA_4FS_FB=97.62; HCZZ_SIGMA_3FS_FB=55.0; HCZZ_SIGMA_TOTAL_FB=73.30; HCZZ_PDF_CH=1.065; HCZZ_ALPHAS_CH=${HCZZ_ALPHAS_CH-1.02}   # FS-stitched H+c -> ZZ* signal (Heyen FS envelope), pdf_cH lnN (PDF only), alphas_cH lnN (Delta alpha_s 0.0015, 3FS + 4FS measured 2026-12-08)
+HCZZ_FS_PRESCRIBED=${HCZZ_FS_PRESCRIBED:-shape}   # H+c signal muR/muF (2026-12-10, CMS Physics Days recipe): shape = each scale point divided by its inclusive stitched total + QCDscale_ccH 0.973/1.044 lnN (MiNNLOPS NNLO); expected r 394.5 / 313.0 / 241.0 (2022/23 / 2024 / comb, rebuild 2026-12-12); full = unrenormalised NLO envelope, 410.0 / 326.0 / 252.0 (the 2026-12-08 final cards, reproduced by the 2026-12-12 validation)
 HCZZ_OPT=${HCZZ_OPT:-"--km 16 --ks 8 --budgets 20,30,40,50 --bmin 0.1 --relmax 0.5"}       # 2D (D, m4l) bin optimiser; the 40-bin layout is the nominal card
 HCZZ_SIGNAL_2024=${HCZZ_SIGNAL_2024:-stitched}   # 2024 signal: stitched (4FS 0c + 3FS >=1c, 3FS samples since 2026-11-16) or 4fs
 HCZZ_HB_MODE=${HCZZ_HB_MODE:-stitched}   # H+b background: stitched (5FS n_genb10 == 0 + 4FS >= 1, K = NNLO/NLO, sum = bbH NNLO 574.8 fb; combine/scripts/hb_stitch.py; 2024 5FS only; cards/combos get the suffix _hbst) or pooled (5FS samples at the fileset xsec)
