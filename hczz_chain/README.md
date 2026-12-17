@@ -98,6 +98,7 @@ The same stages exist as `run_mva_postprocess.py --stages bookkeep,plot`.
   shape-only `lhe_pdf`/`lhe_alphaS`), `HCZZ_ALPHAS_SCALE=0.75`, `HCZZ_GGZZ_KFAC_NORM=pdf`.
 - Other `HCZZ_*` variables read in the code (e.g. `HCZZ_NO_SHIFTS`, `HCZZ_HB_TRANSFER`, `HCZZ_RUN3_KFACTORS`, `HCZZ_DISCO_LAMBDA`) are
   cross-check or study options, off unless set; the defaults above are the nominal.
+- `HCZZ_ERECO_RMS=1` (side test, off by default, `combine/scripts/eos_io.py`): 2022 electron reco SF below 20 GeV from the HZZ RMS-method file used by CJLST instead of the EGM cvmfs RecoBelow20 SF; expected r 391.5 / 313.0 / 240.75 vs 394.5 / 313.0 / 241.0 (cards in [`datacards/`](datacards/README.md)).
 - Defaults point to the existing EOS production, fake rates, conda env and combine area of the analysis (readable for the group);
   override any of them by exporting the variable before sourcing.
 

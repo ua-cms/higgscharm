@@ -334,3 +334,86 @@ if os.environ.get("HCZZ_CTAG_RENORM") == "1":
         for c in extra:
             tab = tab.drop([c])
         return tab
+
+
+# 2026-12-15 side test (user: "try the RMS file used by CJLST"): HCZZ_ERECO_RMS=1 replaces, for the 2022 eras only, the EGM cvmfs
+# RecoBelow20 electron reco SF (Run3-22*Sep23 2025-10-22 = TWiki New_SF_19122023, signed SC eta, barrel 0.835 +-18.8 %, gap 0.793
+# +-100 %) by the HZZ RMS-method low-pT reco SF used by CJLST since 2025-12-11 (ZZAnalysis 8d6f554, LeptonSFHelper.cc l.62/69):
+# /eos/cms/store/group/phys_egamma/validation/web/Run3_egm_reco_SF/SF_2022_rerecoBCD_rerecoE_PromptFG_RMS_30052022/lowpT/
+# Run3_2022{BCD,EFG}_New_lowpT_mergeEta/passingRECO/egammaEffi.txt_EGM2D.root (md5 BCD 0cb911389118c79491eb3d686db56231, EFG
+# 7958f249a7d4644607635c7b8e2bf428; EGamma_SF2D, |SC eta| edges 0 / 1.444 / 1.566 / 2.5, one pT bin 10-20, bin error = total).
+# Per candidate electron with pT < 20 (7-10 GeV included, as CJLST and hzz_lepton.py): factor SF_rms(|eta|) / SF_cvmfs(eta, pT clipped
+# to [10, 19.999]); weight_nominal and every weight_*Up / weight_*Down column are multiplied by the event product R, then
+# weight_CMS_eff_e_reco_below20_2022Up/Down = new nominal * prod(1 +- u_rms). SC eta is not stored, so lepton eta is used for BOTH
+# maps (also for the old one, although the nominal files store the exact old factor: the JES/lepton-shift files do not, and nominal
+# and shifted templates must be treated identically). Electrons = candidate leptons with |mass| < 0.01. Installed outermost.
+if os.environ.get("HCZZ_ERECO_RMS") == "1":
+    _read_before_erecorms = read_parquet
+    _ERMS_EDGES = (0.0, 1.444, 1.566, 2.5)
+    _ERMS = {"2022preEE": ((0.8843053579330444, 0.7225073575973511, 0.9372206330299377),
+                           (0.04491265332442423, 0.1252956137388217, 0.039922690853103765)),
+             "2022postEE": ((0.9584507346153259, 0.9214293360710144, 0.9423805475234985),
+                            (0.05846006995036551, 0.07712810556965541, 0.034349950698558215))}
+    _ERMS_OLD = {"2022preEE": ("/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22CDSep23-Summer22-NanoAODv12/2025-10-22/electron.json.gz", "2022Re-recoBCD"),
+                 "2022postEE": ("/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-10-22/electron.json.gz", "2022Re-recoE+PromptFG")}
+    _ERMS_EVAL = {}
+    _ERMS_ERA_RE = re.compile(r"/(2022preEE|2022postEE)/")
+    _ERMS_LEP = ["lepton_pt", "lepton_eta", "lepton_mass"]
+    _ERMS_STATS = {}
+
+    def _erms_factors(tab, era):
+        """(R, up, down) per event: R = prod_e SF_rms / SF_old, up/down = prod_e (1 +- u_rms), over electrons with pT < 20."""
+        import numpy as np
+        import pyarrow.compute as pc
+        if era not in _ERMS_EVAL:
+            import correctionlib
+            f, yr = _ERMS_OLD[era]
+            _ERMS_EVAL[era] = (correctionlib.CorrectionSet.from_file(f)["Electron-ID-SF"], yr)
+        ev, yr = _ERMS_EVAL[era]
+        n = tab.num_rows
+        par = np.asarray(pc.list_parent_indices(tab.column("lepton_pt")).to_numpy(zero_copy_only=False))
+        pt = np.asarray(pc.list_flatten(tab.column("lepton_pt")).to_numpy(zero_copy_only=False), dtype=float)
+        eta = np.asarray(pc.list_flatten(tab.column("lepton_eta")).to_numpy(zero_copy_only=False), dtype=float)
+        mass = np.asarray(pc.list_flatten(tab.column("lepton_mass")).to_numpy(zero_copy_only=False), dtype=float)
+        sel = (np.abs(mass) < 0.01) & (pt < 20.0)
+        if not sel.any():
+            one = np.ones(n)
+            return one, one, one
+        b = np.clip(np.digitize(np.abs(eta[sel]), _ERMS_EDGES) - 1, 0, 2)
+        sf, unc = (np.asarray(x) for x in _ERMS[era])
+        old = np.asarray(ev.evaluate(yr, "sf", "RecoBelow20", eta[sel], np.clip(pt[sel], 10.0, 19.999)), dtype=float)
+        p = par[sel]
+
+        def prod(x):
+            return np.exp(np.bincount(p, weights=np.log(x), minlength=n))
+        return prod(sf[b] / old), prod(1.0 + unc[b] / sf[b]), prod(1.0 - unc[b] / sf[b])
+
+    def read_parquet(path, columns=None):
+        m = _ERMS_ERA_RE.search(path.replace("\\", "/"))
+        if m is None:
+            return _read_before_erecorms(path, columns)
+        era = m.group(1)
+        avail = set(parquet_columns(path))
+        if not (set(_ERMS_LEP) <= avail and "weight_nominal" in avail):
+            return _read_before_erecorms(path, columns)
+        extra = [c for c in _ERMS_LEP if columns is not None and c not in columns]
+        tab = _read_before_erecorms(path, None if columns is None else list(columns) + extra)
+        wc = [c for c in tab.column_names if c == "weight_nominal" or (c.startswith("weight_") and c.endswith(("Up", "Down")))]
+        if wc:
+            import numpy as np
+            import pyarrow as pa
+            r, up, dn = _erms_factors(tab, era)
+            for c in wc:
+                i = tab.column_names.index(c)
+                tab = tab.set_column(i, c, pa.array(np.asarray(tab.column(c).to_numpy(zero_copy_only=False), dtype=float) * r))
+            w = np.asarray(tab.column("weight_nominal").to_numpy(zero_copy_only=False), dtype=float)
+            for c, fac in (("weight_CMS_eff_e_reco_below20_2022Up", up), ("weight_CMS_eff_e_reco_below20_2022Down", dn)):
+                if c in tab.column_names:
+                    tab = tab.set_column(tab.column_names.index(c), c, pa.array(w * fac))
+            s = _ERMS_STATS.setdefault(era, [0, 0.0, 0.0])
+            s[0] += 1; s[1] += float((w / r).sum()); s[2] += float(w.sum())
+            if s[0] % 500 == 1:
+                print(f"  [ereco rms] {era}: {s[0]} files, sum w old {s[1]:.4g} -> new {s[2]:.4g} ({100 * (s[2] / s[1] - 1):+.2f} %)", flush=True)
+        if extra:
+            tab = tab.drop(extra)
+        return tab

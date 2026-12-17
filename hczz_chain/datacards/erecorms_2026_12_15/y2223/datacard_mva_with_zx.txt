@@ -1,0 +1,152 @@
+# H+c → ZZ → 4l: MVA shape analysis with Z+X background
+# Mass window: 105.0–160.0 GeV  |  Lumi: 62407.9 pb^-1
+# Discriminant: mva_score_Signal (4-class MLP)
+imax 1
+jmax 10
+kmax *
+--------------------------------------------------------------------------------
+shapes * * histograms_mva_with_zx.root h_$PROCESS h_$PROCESS_$SYSTEMATIC
+--------------------------------------------------------------------------------
+bin         hczz
+observation -1
+--------------------------------------------------------------------------------
+bin         hczz            hczz            hczz            hczz            hczz            hczz            hczz            hczz            hczz            hczz            hczz            
+process     Signal          ggZZ            qqZZ            ggH             VBF             WminusH         WplusH          ZH              ttH             HPlusB          ZX              
+process     0               1               2               3               4               5               6               7               8               9               10              
+rate        0.037923        6.091174        43.080381       39.400319       4.951739        0.695778        0.957528        1.526267        1.057598        0.313779        18.819396       
+--------------------------------------------------------------------------------
+lumi_13p6TeV_1           lnN     1.0084          1.0084          1.0084          1.0084          1.0084          1.0084          1.0084          1.0084          1.0084          1.0084          -               
+lumi_13p6TeV_2           lnN     1.0056          1.0056          1.0056          1.0056          1.0056          1.0056          1.0056          1.0056          1.0056          1.0056          -               
+QCDscale_gg              lnN     -           1.039       -           -           -           -           -           -           -           -           -
+QCDscale_ccH             lnN     0.973/1.044 -           -           -           -           -           -           -           -           -           -
+pdf_gg                   lnN     -           1.032       -           -           -           -           -           -           -           -           -
+pdf_cH                   lnN     1.065       -           -           -           -           -           -           -           -           -           -
+alphas_cH                lnN     1.02        -           -           -           -           -           -           -           -           -           -
+BR_HZZ4l                 lnN     1.02            -               -               1.02            1.02            1.02            1.02            1.02            1.02            1.02            -               
+QCDscale_qqZZ            lnN     -               -               0.9625/1.0294   -               -               -               -               -               -               -               -               
+QCDscale_ggH             lnN     -           -           -           0.933/1.046 -           -           -           -           -           -           -
+QCDscale_qqH             lnN     -           -           -           -           0.997/1.004 -           -           -           -           -           -
+QCDscale_VH              lnN     -           -           -           -           -           0.993/1.005 0.993/1.005 0.969/1.038 -           -           -
+QCDscale_ttH             lnN     -           -           -           -           -           -           -           -           0.908/1.058 -           -
+pdf_Higgs_gg             lnN     -           -           -           1.032       -           -           -           -           1.035       -           -
+pdf_Higgs_qqbar          lnN     -           -           -           -           1.021       1.018       1.018       1.016       -           -           -
+pdf_qqbar                lnN     -           -           1.031/0.966 -           -           -           -           -           -           -           -
+ZX_norm                  lnN     -               -               -               -               -               -               -               -               -               -               1.30            
+
+# Shape systematics from per-event weight variations (Up/Down
+# histograms in the ROOT file); coefficient 1 = process has it.
+lhe_alphaS               shape   -               -               1               1               1               1               1               1               1               1               -               
+ps_isr                   shape   1               1               1               1               1               1               1               1               1               1               -               
+ps_fsr                   shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_pileup               shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_eff_e_reco_20to75    shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_eff_e_reco_above75   shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_eff_e_reco_below20   shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_eff_m_id             shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_eff_e_id             shape   1               1               1               1               1               1               1               1               1               1               -               
+kfactor_ggZZ_QCDScale    shape   -               1               -               -               -               -               -               -               -               -               -               
+kfactor_ggZZ_PDFScale    shape   -               1               -               -               -               -               -               -               -               -               -               
+kfactor_ggZZ_As          shape   -               1               -               -               -               -               -               -               -               -               -               
+higgs_HF                 shape   -               -               -               1               -               -               -               -               -               -               -               
+CMS_ctag2d_stat_flavC_C0_2022postEE shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C1_2022postEE shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C2_2022postEE shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavL_C4_2022postEE shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_B0_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_B1_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C0_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C1_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C2_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C4_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavL_B0_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavL_C2_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavL_C3_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavL_C4_2023preBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_B0_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_B1_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C0_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C1_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C2_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavC_C4_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavL_B0_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavL_C2_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_stat_flavL_C3_2023postBPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_ctag2d_resid         shape   1               1               1               1               1               1               1               1               1               1               -               
+scalevar_muR_qqZZ        shape   -               -               1               -               -               -               -               -               -               -               -               
+scalevar_muF_qqZZ        shape   -               -               1               -               -               -               -               -               -               -               -               
+scalevar_muR_ggH         shape   -               -               -               1               -               -               -               -               -               -               -               
+scalevar_muF_ggH         shape   -               -               -               1               -               -               -               -               -               -               -               
+scalevar_muR_VBF         shape   -               -               -               -               1               -               -               -               -               -               -               
+scalevar_muF_VBF         shape   -               -               -               -               1               -               -               -               -               -               -               
+scalevar_muR_WminusH     shape   -               -               -               -               -               1               -               -               -               -               -               
+scalevar_muF_WminusH     shape   -               -               -               -               -               1               -               -               -               -               -               
+scalevar_muR_WplusH      shape   -               -               -               -               -               -               1               -               -               -               -               
+scalevar_muF_WplusH      shape   -               -               -               -               -               -               1               -               -               -               -               
+scalevar_muR_ZH          shape   -               -               -               -               -               -               -               1               -               -               -               
+scalevar_muF_ZH          shape   -               -               -               -               -               -               -               1               -               -               -               
+scalevar_muR_ttH         shape   -               -               -               -               -               -               -               -               1               -               -               
+scalevar_muF_ttH         shape   -               -               -               -               -               -               -               -               1               -               -               
+scalevar_muR_HPlusB      shape   -               -               -               -               -               -               -               -               -               1               -               
+scalevar_muF_HPlusB      shape   -               -               -               -               -               -               -               -               -               1               -               
+scalevar_muR_cH          shape   1               -               -               -               -               -               -               -               -               -               -               
+scalevar_muF_cH          shape   1               -               -               -               -               -               -               -               -               -               -               
+CMS_FS_cH_K3             shape   1               -               -               -               -               -               -               -               -               -               -               
+lhe_pdf_pc0_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc1_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc2_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc3_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc4_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc5_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc6_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc7_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc8_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc9_2223         shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc10_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc11_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc12_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc13_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc14_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc15_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc16_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc17_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc18_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+lhe_pdf_pc19_2223        shape   -               -               1               1               1               1               1               1               1               1               -               
+
+# JES/JER object-shift shape systematics (independently
+# reprocessed-and-rescored samples, not weight ratios)
+CMS_scale_j_Absolute     shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_BBEC1        shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_EC2          shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_FlavorQCD    shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_HF           shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_RelativeBal  shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_Absolute_2022 shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_BBEC1_2022   shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_EC2_2022     shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_HF_2022      shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_RelativeSample_2022 shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_Absolute_2022EE shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_BBEC1_2022EE shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_EC2_2022EE   shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_HF_2022EE    shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_RelativeSample_2022EE shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_Absolute_2023 shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_BBEC1_2023   shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_EC2_2023     shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_HF_2023      shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_RelativeSample_2023 shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_Absolute_2023BPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_BBEC1_2023BPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_EC2_2023BPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_HF_2023BPix  shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_j_RelativeSample_2023BPix shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_res_j_2022preEE      shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_res_j_2022postEE     shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_res_j_2023preBPix    shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_res_j_2023postBPix   shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_m              shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_res_m                shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_scale_e              shape   1               1               1               1               1               1               1               1               1               1               -               
+CMS_res_e                shape   1               1               1               1               1               1               1               1               1               1               -               
+
+hczz autoMCStats 10

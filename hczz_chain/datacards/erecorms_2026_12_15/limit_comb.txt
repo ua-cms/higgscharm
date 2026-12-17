@@ -1,0 +1,5 @@
+Expected  2.5%: r < 119.4346
+Expected 16.0%: r < 164.9279
+Expected 50.0%: r < 240.7500
+Expected 84.0%: r < 359.7453
+Expected 97.5%: r < 519.7353
