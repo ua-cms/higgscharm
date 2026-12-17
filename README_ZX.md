@@ -1,7 +1,7 @@
 # Z+X background: how to run
 
 Z+X events are events where one or two of the four leptons are fake. This guide estimates
-how many there are, for 2022preEE and 2022postEE, with two methods:
+how many there are, for 2022preEE, 2022postEE and 2024, with two methods:
 
 - **OS**: the extra lepton pair has opposite charge.
 - **SS**: the extra lepton pair has the same charge.
@@ -37,7 +37,7 @@ All job outputs go to `$HC_OUT/<workflow>/<era>/`.
 ## 2. Submit the jobs
 
 ```bash
-for era in 2022preEE 2022postEE; do
+for era in 2022preEE 2022postEE 2024; do
   python3 runner.py -w zplusl_os_full_debug -y $era --submit
   python3 runner.py -w zplusll_os_jet       -y $era --output_format parquet --submit
   python3 runner.py -w zplusl_ss_jet_pq     -y $era --output_format parquet --submit
@@ -53,7 +53,7 @@ python3 jobs_status.py -w zplusl_os_full_debug -y 2022preEE
 python3 jobs_status.py -w zplusll_os_jet       -y 2022preEE --output_format parquet
 ```
 
-Do this for all four workflows and both eras. The script can resubmit missing jobs.
+Do this for all four workflows and all eras. The script can resubmit missing jobs.
 **Wait until no jobs are missing:** steps 4 and 5 skip unfinished jobs, so the yields would be wrong.
 
 ## 4. OS method
@@ -61,7 +61,7 @@ Do this for all four workflows and both eras. The script can resubmit missing jo
 First make the OS fake rates:
 
 ```bash
-for era in 2022preEE 2022postEE; do
+for era in 2022preEE 2022postEE 2024; do
   python3 run_postprocess.py -w zplusl_os_full_debug -y $era --postprocess --plot
 done
 ```
@@ -70,7 +70,7 @@ Then compute the yields:
 
 ```bash
 for cat in inclusive 1jet cjet; do
-  python3 scripts_OS/estimate_zx_background.py -y 2022preEE 2022postEE --region $cat \
+  python3 scripts_OS/estimate_zx_background.py -y 2022preEE 2022postEE 2024 --region $cat \
       --base $HC_OUT --output $HC_OUT/zx_background
 done
 ```
@@ -80,30 +80,56 @@ done
 This needs no postprocessing step: the script makes the fake rates itself.
 
 ```bash
-for cat in inclusive 1jet; do
-  python3 scripts_SS/estimate_zx_ss.py -y 2022preEE 2022postEE --region $cat \
+for cat in inclusive 1jet cjet; do
+  python3 scripts_SS/estimate_zx_ss.py -y 2022preEE 2022postEE 2024 --region $cat \
       --base $HC_OUT --output $HC_OUT/zx_background_ss
 done
 
-# c-jet only: too few events for its own electron fit, so it borrows the inclusive fit
+# 2022 c-jet only: too few electrons for a stable c-jet fit, so the result to use borrows the inclusive fit
 python3 scripts_SS/estimate_zx_ss.py -y 2022preEE 2022postEE --region cjet --mh-fit-variant inclusive \
     --base $HC_OUT --output $HC_OUT/zx_background_ss
 ```
 
-`inclusive` and `1jet` each use their own fake rates, OS/SS ratio and electron fit.
-`cjet` uses its own fake rates and ratio, and only the fit is inclusive.
+Every category uses its own fake rates, OS/SS ratio and electron fit, except c-jet in 2022, where the
+fit is inclusive. For 2022 c-jet, the first command is only needed for the plot of the c-jet fit:
+take the yields from the second one. In 2024 there are enough c-jet electrons, so the first command is the result.
 
 Always pass `--base` and `--output`: without them the scripts use another user's folder.
 
-## 6. Where the results are
+## 6. Make the plots
+
+This makes all the plots of the presentations, after steps 4 and 5:
+
+```bash
+python3 scripts_plots/plot_zx.py -y 2022preEE 2022postEE 2024 --base $HC_OUT --output figures
+```
+
+| File in `figures/` | Plot |
+|---|---|
+| `FR_<flavour>_<era>.pdf` | OS fake rate |
+| `pt_<flavour>_<era>.pdf` | pT of the OS fake-rate leptons |
+| `FRcomp_{electron,muon}_<era>.pdf` | OS fake rate, the three categories compared |
+| `FRSS_{electron,muon}_<cat>_<era>.png` | SS fake rate of one category, before and after the corrections |
+| `FRSS_{electron,muon}_<era>.pdf` | SS fake rate, the three categories compared |
+| `MHfit_<cat>_<era>.png` | Electron fake rate against missing hits, with the fit |
+| `OSvsSS_<era>.pdf` | OS and SS yields compared |
+| `FRera_{electron,muon}.pdf` | OS fake rate, the eras compared (needs at least 2 eras) |
+| `ZXperlumi_eras.pdf` | Yield per fb⁻¹, the eras compared (needs at least 2 eras) |
+
+You can give any set of eras. Plots whose inputs do not exist yet are skipped, with a `missing, skipped` message.
+For SS c-jet, the script uses the c-jet fit in 2024 and the inclusive fit in the other eras
+(change this with `--cjet-fit own` or `--cjet-fit inclusive`).
+
+## 7. Where the results are
 
 | Result | Path under `$HC_OUT` |
 |---|---|
 | OS fake rates | `zplusl_os_full_debug/<era>/<flavour>/fake_rate_<flavour>_<era>.json` |
 | OS yields | `zx_background/<era>/<cat>_fr-<cat>/zx_summary.json` |
 | SS yields and fake rates | `zx_background_ss/<era>/<cat>_fr-<cat>_ratio-<cat>/zx_ss_summary.json` |
-| SS c-jet yields and fake rates | `zx_background_ss/<era>/cjet_fr-cjet_ratio-cjet_mhfit-inclusive/zx_ss_summary.json` |
+| SS c-jet yields and fake rates, 2022 | `zx_background_ss/<era>/cjet_fr-cjet_ratio-cjet_mhfit-inclusive/zx_ss_summary.json` |
 | SS plots | `plots/` inside each SS folder |
+| All plots | `figures/` (step 6) |
 
 `<flavour>` is `electron` or `muon`, followed by `_1jet` or `_cjet` for those categories.
 
@@ -115,7 +141,7 @@ In the summary files, yields are in `table`, per final state (`4mu`, `4e`, `2e2m
 - `comb` (OS), `comb_up` / `comb_dn` (SS): total error = sqrt(stat² + syst² + (0.30 × yield)²).
   The 30% covers the different mix of fake sources in the two regions.
 
-## 7. How the yields are computed
+## 8. How the yields are computed
 
 - **Fake rate:** `f = pass / (pass + fail)`, measured in Z + 1 lepton events.
 - **OS:** 3P1F events are weighted by `f/(1-f)`. The ZZ part and twice the 2P2F part are subtracted,
@@ -131,6 +157,7 @@ In the summary files, yields are in `table`, per final state (`4mu`, `4e`, `2e2m
 | Problem | Fix |
 |---|---|
 | `fake_rate_..._.json not found` | Run the postprocessing command in step 4 |
+| `missing, skipped: ...` (plots) | Run the step that makes that file (4 or 5), and check `--base` |
 | `no finished jobs found` | Check `--base`, and that the jobs finished (step 3) |
 | `No module named ...` | Run from the top folder and repeat step 1 |
 | `WARNING electron FR ...` (SS) | The fit was missing or gave a negative rate. The uncorrected rate is kept, or 0 is used; the warning says which |
